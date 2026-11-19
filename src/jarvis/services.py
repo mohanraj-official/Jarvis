@@ -39,11 +39,13 @@ from jarvis.tasks.manager import TaskManager
 from jarvis.tools.builtin import builtin_tools
 from jarvis.tools.builtin.cmd_templates import load_templates
 from jarvis.tools.builtin.memory import memory_tools
+from jarvis.tools.builtin.vision import vision_tools
 from jarvis.tools.builtin.web import web_tools
 from jarvis.tools.executor import ToolExecutor
 from jarvis.tools.limits import Limits
 from jarvis.tools.registry import ToolRegistry
 from jarvis.tools.undo import UndoStore
+from jarvis.vision.service import VisionService
 from jarvis.voice.assets import VoiceAssets, load_manifest
 from jarvis.voice.voice_service import VoiceService
 
@@ -69,6 +71,7 @@ class Services:
     browser: BrowserService
     memory: MemoryService
     voice: VoiceService
+    vision: VisionService
     migration: migrate.MigrationReport
     interrupted_tasks: list[str]
 
@@ -198,6 +201,11 @@ async def build_services(
         paths.data / "voice_debug",
     )  # fmt: skip
     await voice.start()
+    vision = VisionService(models, bus, store, capabilities, paths.temp / "captures")
+    await vision.start()
+    for tool in vision_tools(vision):
+        registry.register(tool)
+    chat.vision = vision
     have_browser = browsers_installed()
     capabilities.set(
         "browser",
@@ -243,6 +251,7 @@ async def build_services(
         browser=browser,
         memory=memory,
         voice=voice,
+        vision=vision,
         migration=report,
         interrupted_tasks=interrupted,
     )

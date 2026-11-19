@@ -373,3 +373,77 @@ async def test_model_forgetting_a_memory_is_asked_with_preview(env) -> None:
     env.answers = ["allow_once"]
     await ask(env, "Forget that I have a Pixel 6")
     assert await env.memory.list() == []
+
+
+# -- Phase 10: images and the screen in chat ----------------------------------------------------------
+class FakeVision:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    async def describe(self, image, question=None):
+        from jarvis.vision.service import Described
+
+        self.calls.append(question)
+        return Described("A red square on a white background.", "fake-vl", 2.0, 300)
+
+
+async def test_attached_image_is_described_once_as_untrusted(env, tmp_path) -> None:
+    from PIL import Image
+
+    img = tmp_path / "shot.png"
+    Image.new("RGB", (64, 48), "red").save(img)
+    env.chat.vision = FakeVision()
+    env.script = lambda req, step: "It is a red square."
+    cid = (await env.chat.create()).id
+    await env.chat.send(cid, "What colour is this?", [img])
+    for _ in range(500):
+        if not env.chat.is_busy(cid):
+            break
+        await asyncio.sleep(0.02)
+    user = next(m for m in await env.chat.messages(cid) if m.role == "user")
+    assert env.chat.vision.calls == ["What colour is this?"]
+    assert user.attachments[0].kind == "image"
+    assert user.metadata["attachment_texts"][0].startswith("A red square")
+    sent = env.fake.requests[-1].messages[-1].content
+    assert '<untrusted_content source="image:shot.png">' in sent and "may be inaccurate" in sent
+    env.script = lambda req, step: "Still red."
+    await env.chat.send(cid, "And now?")
+    for _ in range(500):
+        if not env.chat.is_busy(cid):
+            break
+        await asyncio.sleep(0.02)
+    assert len(env.chat.vision.calls) == 1  # described once, kept with the message
+
+
+async def test_screen_request_is_asked_before_capturing(env, monkeypatch) -> None:
+    from jarvis.tools.builtin.vision import vision_tools
+    from jarvis.vision import capture as cap_mod
+    from jarvis.vision.service import VisionService
+
+    captured = []
+
+    def fake_capture(target, **kw):
+        from PIL import Image
+
+        captured.append(target)
+        return cap_mod.Capture(Image.new("RGB", (300, 80), "white"), (0, 0, 300, 80), "screen", [])
+
+    monkeypatch.setattr(cap_mod, "capture", fake_capture)
+    vision = VisionService(env.chat.models, env.bus, env.chat.store, env.chat.capabilities,
+                           env.root / "captures")  # fmt: skip
+    for tool in vision_tools(vision):
+        env.registry.register(tool)
+    env.chat.capabilities.set("vision", CapabilityStatus.AVAILABLE, "test")
+
+    def script(req, step):
+        if step == 0:
+            assert "screen.what_is_here" in {t["function"]["name"] for t in req.tools}
+            return [call("screen.what_is_here", question="What is on my screen?")]
+        return "Your screen is empty."
+
+    env.script = script
+    env.answers = ["deny"]
+    _cid, answer = await ask(env, "What's on my screen?")
+    assert env.requests and env.requests[0]["tool"] == "screen.what_is_here"
+    assert captured == []  # denied: nothing was captured
+    assert answer.metadata["actions"][0]["status"] == "denied"

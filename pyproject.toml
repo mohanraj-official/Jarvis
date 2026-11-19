@@ -1,6 +1,6 @@
 [project]
 name = "jarvis"
-version = "0.9.0"
+version = "0.10.0"
 description = "JARVIS — local-first personal AI operating assistant for Windows"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -27,6 +27,11 @@ dependencies = [
     "winrt-windows-storage-streams>=4!10.0.28000.2957",
     "winrt-windows-foundation>=4!10.0.28000.2957",
     "winrt-windows-foundation-collections>=4!10.0.28000.2957",
+    "mss>=10.2.0",
+    "pillow>=13.0.0",
+    "winrt-windows-media-ocr>=4!10.0.28000.2957",
+    "winrt-windows-graphics-imaging>=4!10.0.28000.2957",
+    "winrt-windows-globalization>=4!10.0.28000.2957",
 ]
 
 [project.scripts]
@@ -74,6 +79,10 @@ ignore = [
 "src/jarvis/agents/router.py" = ["E501"]
 # Embedded page JavaScript and user-facing sentences read better unwrapped.
 "src/jarvis/integrations/browser.py" = ["E501"]
+# Tool specs and user-facing sentences (vision) read better unwrapped.
+"src/jarvis/tools/builtin/vision.py" = ["E501"]
+"src/jarvis/vision/service.py" = ["E501"]
+"src/jarvis/ui/vision_ui.py" = ["E501"]
 "src/jarvis/tools/builtin/web.py" = ["E501"]
 
 [tool.pytest.ini_options]

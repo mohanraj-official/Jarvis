@@ -1,20 +1,21 @@
 # Next Step
 
-## Phase 10: Screen understanding and vision
-Prompt: [prompts/10_SCREEN_AND_VISION_AGENT.md](prompts/10_SCREEN_AND_VISION_AGENT.md)
+## Phase 11: Software development agent
+Prompt: [prompts/11_SOFTWARE_DEVELOPMENT_AGENT.md](prompts/11_SOFTWARE_DEVELOPMENT_AGENT.md)
 
 ### Goal
-JARVIS sees what you ask it to see:
-- screenshots (screen, window or region) with a visible capture indication;
-- fast offline text recognition (OCR) with Windows' built-in engine, which also lets scanned PDFs be indexed later;
-- image understanding with a small local vision model;
-- a "what's on my screen?" tool (SC-09 together with "Hey Jarvis");
-- image attachments in chat;
-- sensitive windows (password managers, banking) excluded.
+JARVIS as a coding companion inside folders you approve:
+- understand a codebase (overview, search, read);
+- propose changes as diffs you review before they are applied (with backups);
+- create projects from templates;
+- run tests, linters and scripts with streamed output, and a bounded debug loop;
+- Git, with push and pull confirmed every time;
+- optional GitHub access with your own token;
+- per-project Python environments with uv.
 
 ### Prerequisites
-- [x] Phases 1–9 completed; `scripts\check.ps1` passes.
-- [ ] Owner go-ahead for a vision model download (size, RAM and licence shown first).
+- [x] Phases 1–10 completed; `scripts\check.ps1` passes.
+- [ ] Owner go-ahead for any coding-model download (for example Qwen2.5 Coder 7B, 4.7 GB; size, RAM and licence shown first).
 
 ### How to start
 Say **START NEXT MODULE**.

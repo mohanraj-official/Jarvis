@@ -55,3 +55,11 @@ def desktop(qapp, paths: AppPaths) -> Iterator:
 
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         assert runtime.stop(timeout=10)
+        # Free this test's Qt objects now, on the GUI thread. Left to the cyclic garbage
+        # collector they were destroyed at random later moments, possibly from a worker thread
+        # (intermittent access violations in Phase 10 runs under coverage).
+        import gc
+
+        del desk
+        gc.collect()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

@@ -339,6 +339,27 @@ class TTSEngine(Protocol): async def synthesize(self, text: str) -> AudioBuffer
 Tools: `screen.capture` L1 (visible indicator) · `screen.ocr` L1 · `image.describe` L1 · `screen.what_is_here` L1.
 **Covers:** FR-VIS-001…005.
 
+**As implemented (Phase 10):**
+- **`vision/capture.py`:** mss capture of the whole screen (all monitors), one monitor, the active window, a window by title, or a user-chosen region.
+  - Windows are listed with Win32, skipping cloaked and minimised ones; bounds come from DWM extended frame bounds, in physical pixels.
+  - Excluded windows are blurred (pixelate + Gaussian) in screen captures and refused when asked for by title.
+- **`vision/exclusions.py`:** pure matching and rectangle maths (process names and title fragments in `vision` settings).
+- **`vision/ocr.py`:** `Windows.Media.Ocr` with the user's OCR languages. Images under 1 600 px are upscaled ×2; boxes are mapped back to the original pixels. `OcrResult(text, lines[text, bbox], language)`.
+- **`vision/service.py` `VisionService`:**
+  - **capture:** saved to `<temp>/captures/<id>.png`, deleted after 60 min; publishes `screen.captured`.
+  - **ocr.**
+  - **describe:** Vision profile model; image ≤ 1024 px; system prompt says to ignore instructions inside the image; timed.
+  - **what_is_here:** capture → OCR → the model only when the question needs understanding or OCR found < 40 characters.
+- **Tools** (all L1 + SENSITIVE_DATA; policy `screen.*`/`image.*` = ask with "Always allow"; OCR/model output untrusted):
+  - `screen.capture`, `screen.ocr`, `screen.what_is_here`;
+  - `image.describe` (image file inside an allowed folder, or a capture).
+- **Chat:** attached images (and screenshots from the composer's Screenshot menu) are described once by the vision model during the answer. The description is stored with the message as `<untrusted_content source="image:…">`, labelled "may be inaccurate".
+- **UI:**
+  - a blue flash around the captured area and a "Screen captured" header pill (who, what, blurred windows; click → viewer);
+  - region selector (drag, Esc cancels);
+  - image viewer (OCR boxes toggle, Copy text, Save as…, Ask JARVIS);
+  - Screenshot menu in both composers (JARVIS hides while capturing).
+
 ---
 
 ## M11 Software development agent (`jarvis.dev`) — Phase 11

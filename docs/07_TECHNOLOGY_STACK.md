@@ -84,6 +84,14 @@ Previously: `pytest-qt` was deferred to Phase 2: its plugin requires a Qt bindin
 
 The `openwakeword` package itself is **not** installed: it pulls scipy and scikit-learn (~45 MB) for training utilities. JARVIS runs its three ONNX models directly (ADR-031). All model files are listed with pinned URLs, sizes and SHA-256 in `config/voice_assets.toml`.
 
+### 1.3 Installed in Phase 10 (vision, owner-approved 2026-11-19)
+| Package / model | Version | Licence | Why |
+|---|---|---|---|
+| mss | 10.2.0 | MIT | Screen capture (physical pixels, all monitors) |
+| Pillow | 13.0.0 | MIT-CMU | Images: crop, blur, resize, PNG |
+| winrt Windows.Media.Ocr / Graphics.Imaging / Globalization | 10.0.28000 | MIT | Windows' built-in OCR (no model download) — **ADR-016 verified on Python 3.13; RapidOCR not needed** |
+| qwen3-vl:2b-instruct (Ollama) | 1.93 GB | Apache-2.0 | Vision profile: describing images and screens (replaced the thinking variant, ADR-033) |
+
 ## 2. Alternatives considered
 
 | Need | Chosen | Alternatives | Why not chosen |
@@ -110,7 +118,7 @@ The curated, versioned list lives in `config/model_catalog.toml` (single source 
 | Fast | **qwen3:1.7b** (1.36 GB, Apache-2.0) · gemma3:1b (0.81 GB, Gemma Terms) |
 | Balanced | **qwen3:4b** (2.50 GB, Apache-2.0) · phi4-mini:3.8b (2.49 GB, MIT) · granite4:micro (2.10 GB, Apache-2.0) · llama3.2:3b (2.02 GB, Llama 3.2 Community License) · qwen3.5:4b (3.32 GB, Apache-2.0, also vision) |
 | Quality | qwen3:8b (5.23 GB, Apache-2.0) · qwen2.5-coder:7b (4.68 GB, Apache-2.0) |
-| Vision | qwen3-vl:2b (1.89 GB, Apache-2.0) · gemma3:4b (3.35 GB, Gemma Terms) |
+| Vision | **qwen3-vl:2b-instruct** (1.93 GB, Apache-2.0; Phase 10) · gemma3:4b (3.35 GB, Gemma Terms) |
 | Embedding | nomic-embed-text (0.27 GB, Apache-2.0) |
 
 Bold = installed in Phase 3 with the owner's approval. Deliberately excluded: `qwen2.5-coder:3b` (Qwen **Research** license, non-commercial).

@@ -210,6 +210,11 @@ class ConversationRepository:
                 ),
             )
 
+    async def set_metadata(self, mid: str, metadata: dict[str, Any]) -> None:
+        await self.db.execute(
+            "UPDATE messages SET metadata_json=? WHERE id=?", (json.dumps(metadata), mid)
+        )
+
     async def get_message(self, mid: str) -> MessageRecord | None:
         row = await self.db.fetchone(f"SELECT {_MSG_COLS} FROM messages WHERE id=?", (mid,))  # noqa: S608
         return _msg(row) if row else None

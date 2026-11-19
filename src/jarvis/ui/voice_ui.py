@@ -292,5 +292,10 @@ class VoiceController(QObject):
             self.refresh()
 
     def teardown(self) -> None:
-        self._ptt_timer.stop()
+        """Stop timers and delete the parentless overlay on the GUI thread (not later, from
+        whichever thread Python's garbage collector happens to run on)."""
+        for timer in (self._ptt_timer, self._send_timer):
+            timer.stop()
+        self.ctx.bridge.event.disconnect(self._on_event)
         self.overlay.close()
+        self.overlay.deleteLater()

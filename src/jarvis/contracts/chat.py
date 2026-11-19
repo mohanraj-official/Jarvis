@@ -32,11 +32,12 @@ class ConversationSummary(BaseModel):
 
 class Attachment(BaseModel):
     name: str
-    kind: Literal["text", "pdf"]
+    kind: Literal["text", "pdf", "image"]
     chars: int
     truncated: bool = False
     pages: int | None = None
     note: str | None = None  # e.g. "PDF has no text layer"
+    path: str | None = None  # images: the user's file, described by the vision model
 
 
 class MessageRecord(BaseModel):

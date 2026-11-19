@@ -62,6 +62,15 @@ Measured on this laptop (CPU only, 4 threads):
 | End of speech → first spoken word of the answer (base.en + warm qwen3:4b + Piper, short question, synthetic clip, no mic path) | 5.0–6.4 s including the 0.7 s end-of-speech pause | S6 ≤ 8 s |
 | GUI while 30 s of speech is transcribed | longest stall 12 ms | NFR-PERF-001 < 100 ms |
 
+### 0.4 Screen and vision (Phase 10, 2026-11-19)
+| Measurement | Result |
+|---|---|
+| Full-screen capture, 1920×1200 (mss) | 83 ms |
+| Windows OCR | 13–137 ms per image (fixtures and a full screen); 30 lines of a real screen in 137 ms |
+| qwen3-vl:2b-instruct, new image (≈ 1 050–1 150 prompt tokens at ≤ 1024 px) | 33–47 s (prompt reading dominates); follow-up questions on the same image 2–6 s (Ollama prompt cache) |
+| qwen3-vl:2b (Ollama's default tag = thinking variant) | thinks silently even with `think: false`; 14 s per image for 200 tokens, empty answers with short limits → replaced by the instruct variant (ADR-033) |
+| Accuracy on fixtures | read "ModuleNotFoundError: No module named 'pandas'", the invoice total 586.00 INR and who it is billed to, and described a drawing correctly |
+
 ## 1. Categories
 
 | Code | Meaning |

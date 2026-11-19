@@ -75,7 +75,7 @@ Format: context · decision · consequences · status. Changing an *Accepted* de
 ### ADR-015 Piper as subprocess
 **Decision:** Piper (GPL-3.0) runs as a separate process; Windows SAPI is the zero-download fallback; Kokoro evaluated in Phase 9. **Consequences:** license boundary kept clean; small IPC latency.
 
-### ADR-016 Windows OCR
+### ADR-016 Windows OCR — **Accepted (verified in Phase 10, 2026-11-19)**: the WinRT projections install on Python 3.13 and read the fixtures in 13–137 ms; RapidOCR was not needed.
 **Decision:** `Windows.Media.Ocr` through WinRT Python projections; RapidOCR as fallback only if needed. Verify package availability for Python 3.13 in Phase 10. **Consequences:** fast, offline, zero model download; language depends on installed Windows language packs.
 
 ### ADR-017 Project root
@@ -245,3 +245,12 @@ The core loop thread is now a daemon thread and aiosqlite's worker thread is mar
 **Consequences:**
 - Misrecognised speech can be caught before it is sent.
 - Voice adds no new route to actions.
+
+### ADR-033 Vision model: qwen3-vl:2b-instruct, not the default tag (Phase 10, 2026-11-19)
+**Context:** Ollama's `qwen3-vl:2b` tag is the *thinking* variant. Measured on this laptop:
+- it reasons silently even with `think: false`;
+- with short limits the answers came back empty;
+- answers took about 14 s longer.
+
+**Decision:** the catalog offers `qwen3-vl:2b-instruct` (same size and licence). The owner approved swapping it in and the thinking variant was deleted.
+**Consequences:** direct answers; about 35–50 s per new image on this CPU.

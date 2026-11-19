@@ -4,6 +4,26 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-19: Phase 10: Screen understanding and vision (v0.10.0)
+- **New (owner-approved):**
+  - packages: mss, Pillow, Windows OCR bindings (all MIT / MIT-CMU, < 8 MB);
+  - vision model: qwen3-vl:2b-instruct (1.93 GB, Apache-2.0), swapped in for the slower "thinking" variant at your OK.
+- **Asking about the screen:** "What's on my screen?" or "Read the error in this window" asks once for permission ("Always allow" possible). JARVIS then:
+  - captures the screen or window;
+  - reads its text with Windows' built-in OCR (milliseconds);
+  - uses the vision model only when the question needs understanding (about 40 s on this laptop).
+- **Screenshot button** in the message box (whole screen, an area, a window). The image is attached and described when you send. You can also attach image files.
+- **Every capture is visible:** a blue flash and a "Screen captured" pill (click to view, with recognised-text boxes, Copy text and Save).
+- **Excluded windows:** password managers, Windows Security and banking titles are never captured. They are refused by name and blurred in screen captures.
+- **Retention:** captures stay on the laptop and are deleted after 1 hour unless you save them.
+- **Tests:**
+  - OCR accuracy on synthetic fixtures;
+  - live capture of real windows, including the exclusion blur;
+  - the real vision model on fixtures;
+  - chat image attachments;
+  - approval before screen capture;
+  - SC-09 voice part ("Hey Jarvis, what's on my screen?").
+
 ### 2026-11-19: Phase 9: Voice assistant (v0.9.0)
 - **New dependencies (owner-approved):**
   - Python packages: faster-whisper, ctranslate2, onnxruntime, PyAV, sounddevice, piper-tts (GPL-3.0, run only as a separate process), winrt speech bindings.

@@ -2,7 +2,7 @@
 
 - ``Enter`` sends, ``Shift+Enter`` new line, ``↑`` in an empty box recalls the last message.
 - Send turns into **Stop** while an answer streams (``Ctrl+.`` also stops).
-- Attach files (text, code, PDF) — shown as removable chips.
+- Attach files (text, code, PDF, images) and screenshots — shown as removable chips.
 - Model profile selector for the conversation (Fast / Balanced / Quality when assigned).
 - When chat is unavailable the input is replaced by the real reason (no fake controls).
 """
@@ -13,14 +13,15 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QMenu, QVBoxLayout, QWidget
 
 from jarvis.ui.components.basic import Button, IconButton, Label, Select, TextArea, _repolish
 from jarvis.ui.theme import tokens as t
 
 ATTACH_FILTER = (
-    "Documents and code (*.txt *.md *.pdf *.csv *.json *.yaml *.yml *.toml *.log *.xml *.html "
-    "*.py *.js *.ts *.java *.c *.cpp *.cs *.go *.rs *.sql *.ps1 *.sh *.ipynb);;All files (*)"
+    "Documents, code and images (*.txt *.md *.pdf *.csv *.json *.yaml *.yml *.toml *.log *.xml "
+    "*.html *.py *.js *.ts *.java *.c *.cpp *.cs *.go *.rs *.sql *.ps1 *.sh *.ipynb *.png *.jpg "
+    "*.jpeg *.bmp *.gif *.webp);;Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp);;All files (*)"
 )
 
 
@@ -40,6 +41,7 @@ class Composer(QFrame):
     typing = Signal()  # debounced: user is composing (used to pre-warm the model)
     profile_changed = Signal(str)
     mic_clicked = Signal()
+    screenshot_requested = Signal(str)  # "screen" | "region" | "window"
 
     def __init__(self, parent: QWidget | None = None, *, compact: bool = False) -> None:
         super().__init__(parent)
@@ -96,6 +98,15 @@ class Composer(QFrame):
         self.attach_btn = Button("Attach", "ghost", icon_name="folder", on_click=self._pick_files)
         self.attach_btn.setToolTip("Attach text, code or PDF files (read only, max 5)")
         tools.addWidget(self.attach_btn)
+        self.shot_btn = Button("Screenshot", "ghost", icon_name="expand")
+        self.shot_btn.setToolTip("Attach a screenshot (JARVIS hides while capturing)")
+        menu = QMenu(self.shot_btn)
+        menu.addAction("Whole screen", lambda: self.screenshot_requested.emit("screen"))
+        menu.addAction("Choose an area…", lambda: self.screenshot_requested.emit("region"))
+        menu.addAction("A window…", lambda: self.screenshot_requested.emit("window"))
+        self.shot_btn.setMenu(menu)
+        self.shot_btn.hide()  # shown once screen capture is available
+        tools.addWidget(self.shot_btn)
         self.profile = Select([("balanced", "Balanced")])
         self.profile.setAccessibleName("Model profile")
         self.profile.setToolTip("Which model answers in this conversation")

@@ -179,17 +179,32 @@ class VoicePage(PageBase):
             )
             missing = missing or not info["installed"]
         self.dl_btn.setVisible(missing)
-        self._fill_devices(s)
+        self._load_lists()
         self.language.set_value(s.language)
         for key, tg in self.toggles.items():
             tg.blockSignals(True)
             tg.setChecked(bool(getattr(s, key)))
             tg.blockSignals(False)
-        self._fill_voices(s)
         self._show_stats(st["stats"])
 
-    def _fill_devices(self, s) -> None:
-        devices = audio_io.list_devices()
+    def _load_lists(self) -> None:
+        """Audio devices (PortAudio) and Windows voices (WinRT) are listed on the core thread:
+        native audio/COM code is kept off the GUI thread."""
+
+        async def lists():
+            import asyncio
+
+            return await asyncio.to_thread(lambda: (audio_io.list_devices(), windows_voices()))
+
+        def show(res) -> None:
+            devices, voices = res
+            s = self.ctx.settings.voice
+            self._fill_devices(s, devices)
+            self._fill_voices(s, voices)
+
+        self.ctx.bridge.call(lists(), show)
+
+    def _fill_devices(self, s, devices) -> None:
         for sel, kind, current in (
             (self.input, "in", s.input_device),
             (self.output, "out", s.output_device),
@@ -203,8 +218,7 @@ class VoicePage(PageBase):
             sel.set_value(current)
             sel.blockSignals(False)
 
-    def _fill_voices(self, s) -> None:
-        voices = windows_voices()
+    def _fill_voices(self, s, voices) -> None:
         tamil = [v for v in voices if v.language.lower().startswith("ta")]
         piper = (self.voice.assets.root / "piper" / f"{s.piper_voice}.onnx").is_file()
         english = "Piper British English voice" if piper else "Windows English voice"

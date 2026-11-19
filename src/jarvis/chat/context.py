@@ -87,7 +87,11 @@ def to_chat_message(m: MessageRecord) -> ChatMessage:
     if m.role == "user":
         texts = m.metadata.get("attachment_texts") or []
         for att, text in zip(m.attachments, texts, strict=False):
-            content += "\n\n" + wrap_untrusted(att.name, text, att.truncated)
+            if att.kind == "image" and not text:
+                continue
+            content += "\n\n" + wrap_untrusted(
+                att.name, text, att.truncated, "image" if att.kind == "image" else "file"
+            )
     if m.role == "assistant" and m.status == "cancelled" and content:
         content += "\n\n[answer stopped by the user]"
     actions = m.metadata.get("actions") if m.role == "assistant" else None

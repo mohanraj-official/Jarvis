@@ -208,3 +208,12 @@ Icon states: idle, working (badge), listening (red dot), paused, error. Menu: Op
 - **Overlay:** a frameless, always-on-top bar near the bottom of the screen, shown while active. It shows the state, a level bar while recording, and the transcript with "Sending in 1.5 s…" and **Don't send**, plus **Stop**.
 - **Composer:** a mic button (click to talk; ends by itself after a pause).
 - **Tray:** "Pause listening / Turn voice on".
+
+## 15. Implementation notes (Phase 10, 2026-11-19)
+- **Capture indicator:**
+  - a 450 ms blue border around the captured area;
+  - a "Screen captured" header pill for 6 s, whose tooltip says who captured what and which windows were blurred;
+  - clicking the pill opens the viewer.
+- **Screenshot menu** in both composers: Whole screen · Choose an area… · A window…. JARVIS's windows hide for 350 ms during the capture. The image is attached to the message and described when sent.
+- **Region selector:** dimmed full-screen overlay on the screen under the cursor; drag to choose; Esc cancels; reports physical pixels.
+- **Image viewer:** the capture with a "Show recognised text" toggle (OCR boxes), Copy text, Save as…, Ask JARVIS about it.

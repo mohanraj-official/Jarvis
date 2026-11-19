@@ -73,6 +73,14 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         r"my (wife|husband|partner|son|daughter|birthday|favou?rite))\b",
         ["memory.search", "memory.suggest", "memory.update", "memory.delete"],
     ),
+    # Screen and images (Phase 10): looking at the screen needs the user's approval each time
+    # (or "Always allow"), is visibly indicated, and never captures excluded windows.
+    "screen": (
+        r"\b(screen|screenshot|on (my|the) (display|monitor)|this (window|dialog|error message)|"
+        r"(read|look at|see) (the|this|that) (window|dialog|error|popup|message)|"
+        r"images?|photos?|pictures?|png|jpe?g)\b",
+        ["screen.what_is_here", "screen.ocr", "screen.capture", "image.describe"],
+    ),
     "install": (
         r"\b(install|uninstall|setup|service|spooler)\b",
         ["cmd.run_template", "elevated.winget_install", "elevated.winget_uninstall", "elevated.service_control"],

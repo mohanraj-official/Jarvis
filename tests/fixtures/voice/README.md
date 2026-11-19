@@ -11,3 +11,4 @@ word, VAD end-pointing).
 | weather_chennai_zira.wav | What is the weather like in Chennai today? |
 | remember_pandas_mark.wav | Remember that I prefer pandas over polars. |
 | hey_jarvis_zira.wav | Hey Jarvis. What time is it? |
+| hey_jarvis_screen_zira.wav | Hey Jarvis. What's on my screen? (SC-09) |

@@ -119,7 +119,14 @@ def test_read_text_attachment_and_limits(tmp_path: Path) -> None:
     img.write_bytes(b"\x89PNG")
     with pytest.raises(JarvisError) as err:
         read_attachment(img, max_bytes=10_000, max_pdf_pages=10, max_chars=100)
-    assert err.value.code is ErrorCode.UNAVAILABLE and "phase 10" in err.value.info.message
+    assert (
+        err.value.code is ErrorCode.VALIDATION and "not a readable image" in err.value.info.message
+    )
+    from PIL import Image  # Phase 10: real images are accepted and described during the turn
+
+    Image.new("RGB", (40, 30), "red").save(img)
+    att, text = read_attachment(img, max_bytes=10_000, max_pdf_pages=10, max_chars=100)
+    assert att.kind == "image" and att.path == str(img) and text == "" and att.note == "40×30 image"
 
 
 def _minimal_pdf(text: str | None) -> bytes:

@@ -8,7 +8,7 @@
 # license_kind: "open" (Apache/MIT), "custom" (own terms, free for personal use),
 #               "non_commercial" (research/non-commercial only — flagged in the UI).
 
-catalog_version = "2026-11-19"
+catalog_version = "2026-11-19b"
 
 [[models]]
 tag = "qwen3:1.7b"
@@ -151,17 +151,17 @@ notes = "Specialised for code (used by the dev agent, phase 11)."
 recommended = false
 
 [[models]]
-tag = "qwen3-vl:2b"
-title = "Qwen3-VL 2B"
+tag = "qwen3-vl:2b-instruct"
+title = "Qwen3-VL 2B Instruct"
 profile = "vision"
 params = "2B"
 quant = "Q4_K_M"
-size_bytes = 1_890_000_000
+size_bytes = 1_930_568_325
 ram_mb = 3000
 license = "Apache-2.0"
 license_kind = "open"
 capabilities = ["completion", "vision"]
-notes = "Image and screen understanding (phase 10). Expect tens of seconds per image."
+notes = "Image and screen understanding. The instruct variant answers directly (the default qwen3-vl:2b tag is the slower thinking variant). About 40 s for a new image on this laptop, a few seconds for follow-up questions."
 recommended = false
 
 [[models]]

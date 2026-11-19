@@ -159,11 +159,11 @@ Last updated: 2026-11-19 (Phase 3 complete).
 
 | ID | Requirement | Pri | Phase | Status | Evidence |
 |---|---|---|---|---|---|
-| FR-VIS-001 | Screenshot of full screen, monitor, window or region (user-initiated or approved) | P0 | 10 | Planned | — |
-| FR-VIS-002 | OCR via Windows.Media.Ocr; fallback RapidOCR | P0 | 10 | Planned | — |
-| FR-VIS-003 | Image understanding via local VLM profile | P1 | 10 | Planned | — |
-| FR-VIS-004 | "What's on my screen?" composite tool (capture → OCR → optional VLM) | P1 | 10 | Planned | — |
-| FR-VIS-005 | Screen capture is L1 but always visibly indicated; excluded windows list (password managers) | P0 | 10 | Planned | — |
+| FR-VIS-001 | Screenshot of full screen, monitor, window or region (user-initiated or approved) | P0 | 10 | Implemented & tested | `screen.capture` / Screenshot menu: screen, monitor, active window, window by title, region; `test_capture_window_ocr_and_exclusions` (live desktop), `test_region_selector_reports_physical_pixels` |
+| FR-VIS-002 | OCR via Windows.Media.Ocr; fallback RapidOCR | P0 | 10 | Implemented & tested | Windows.Media.Ocr (ADR-016 accepted; RapidOCR not needed), ×2 upscale for small images; `test_ocr_accuracy_on_fixtures` (≥ 0.9 line similarity), `test_upscaling_keeps_boxes_in_original_pixels` |
+| FR-VIS-003 | Image understanding via local VLM profile | P1 | 10 | Implemented & tested | Vision profile qwen3-vl:2b-instruct, ≤ 1024 px, labelled may be inaccurate; chat image attachments; `test_live_vision_model_reads_fixture_images` (33–41 s), `test_attached_image_is_described_once_as_untrusted` |
+| FR-VIS-004 | "What's on my screen?" composite tool (capture → OCR → optional VLM) | P1 | 10 | Implemented & tested | `screen.what_is_here` (capture → OCR → model when needed); `test_what_is_here_uses_ocr_and_the_model_only_when_needed`; SC-09 voice part `test_sc09_voice_part_wake_word_transcript_and_screen_tools` |
+| FR-VIS-005 | Screen capture is L1 but always visibly indicated; excluded windows list (password managers) | P0 | 10 | Implemented & tested | flash + header pill on every capture, assistant captures asked; excluded windows refused/blurred; `test_capture_event_shows_flash_and_pill`, `test_screen_request_is_asked_before_capturing`, `test_capture_window_ocr_and_exclusions` |
 
 ## DEV — Software development agent (Phase 11)
 

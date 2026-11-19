@@ -107,6 +107,9 @@ class DesktopApp:
         from jarvis.ui.voice_ui import VoiceController
 
         self.voice_ui = VoiceController(self.ctx, self.window, self.floating, self.tray)
+        from jarvis.ui.vision_ui import VisionController
+
+        self.vision_ui = VisionController(self.ctx, self.window, self.floating)
         self.first_run_dialogs = first_run_dialogs
         self.watchdog = StallWatchdog(parent=self.window)
         if settings.ui.stall_watchdog:
@@ -169,6 +172,7 @@ class DesktopApp:
     def teardown(self) -> None:
         """Release GUI-owned OS resources. The runtime is stopped by the caller."""
         self.voice_ui.teardown()
+        self.vision_ui.teardown()
         if self.hotkeys is not None:
             self.hotkeys.unregister_all()
         self.watchdog.stop()

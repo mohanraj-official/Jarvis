@@ -200,3 +200,14 @@ Tray item *Stop everything* and hotkey `Ctrl+Alt+Shift+J`: cancels all tasks, cl
 - **Isolation:**
   - The speech worker and Piper are child processes in JARVIS's Job Object, at below-normal and normal priority, with no window. Downloads are pinned and checksum-verified.
   - Piper (GPL-3.0) is only ever executed, never imported.
+
+## 16. Implementation notes (Phase 10, 2026-11-19)
+- **Screen content is SENSITIVE_DATA:**
+  - Every assistant-initiated capture is asked: `screen.*` and `image.*` = ask, and "Always allow" may be granted by click.
+  - Approvals are never given by voice, so SC-09 by voice still needs one click the first time.
+  - Every capture is visible: a flash around the captured area, plus the "Screen captured" pill naming who captured what.
+- **Excluded windows** (Settings → `vision.excluded_processes` / `excluded_titles`):
+  - Defaults: password managers (KeePass, KeePassXC, Bitwarden, 1Password, LastPass, Dashlane, Enpass, NordPass, Proton Pass), the Windows credential prompt, Windows Security, Credential Manager, and "Net Banking" / "Internet Banking" titles.
+  - They are refused when targeted, and blurred in screen captures before anything is saved or read. A live test shows a blurred PIN is not readable by OCR.
+- **Untrusted output:** OCR and vision-model text is untrusted (it shows whatever is on screen). Later calls in the turn are asked with no grants. The vision model's system prompt tells it to ignore instructions inside images.
+- **Retention:** captures never leave the laptop, are kept in `<temp>/captures` for 60 minutes (purged at start and after each capture), and are only kept longer when the user saves one. Capture ids are alphanumeric only, so a path cannot escape the folder.

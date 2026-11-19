@@ -369,7 +369,7 @@ class ConversationView(QWidget):
         lay.addWidget(
             Label(
                 "Ask anything. Answers come from a model running on this laptop: nothing "
-                "leaves it. You can attach text, code or PDF files.",
+                "leaves it. You can attach files, images and screenshots.",
                 "secondary",
             )
         )

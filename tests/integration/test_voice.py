@@ -359,3 +359,24 @@ async def test_debug_recordings_are_off_by_default_and_purged(env, paths) -> Non
     e.store.update({"voice": {"debug_recording": True}})
     e.svc._save_debug(np.zeros(1600, np.int16))
     assert len(list(d.glob("utterance-*.wav"))) == 1
+
+
+@needs["stt_en"]
+@needs["wakeword"]
+async def test_sc09_voice_part_wake_word_transcript_and_screen_tools(env) -> None:
+    """SC-09 (voice part; the vision part runs through the screen tools, tested in
+    test_chat_tools/test_ocr): "Hey Jarvis, what's on my screen?" wakes JARVIS, is transcribed,
+    and the router offers the screen tools for it."""
+    from jarvis.agents.router import route
+
+    e = env
+    e.store.update({"voice": {"wake_word": True}})
+    await e.svc.enable()
+    await feed(e, np.concatenate([np.zeros(8000, np.int16), pcm("hey_jarvis_screen_zira.wav"),
+                                  np.zeros(24000, np.int16)]))  # fmt: skip
+    assert any(t == "voice.wake" for t, _ in e.events)
+    await wait_for(lambda: transcripts(e))
+    text = transcripts(e)[0]
+    assert "screen" in text.lower(), text
+    _groups, names = route(text, {"screen.what_is_here", "screen.ocr"})
+    assert "screen.what_is_here" in names

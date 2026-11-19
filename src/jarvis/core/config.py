@@ -182,6 +182,28 @@ class VoiceSettings(_Section):
     debug_recording: bool = False
 
 
+class VisionSettings(_Section):
+    """Screen and image understanding (Phase 10). Captures stay on this laptop and are deleted
+    after ``capture_retention_min`` unless you save them."""
+
+    # Windows that are never captured: blurred in full-screen captures, refused by name.
+    excluded_processes: list[str] = Field(
+        default_factory=lambda: [
+            "keepass.exe", "keepassxc.exe", "bitwarden.exe", "1password.exe", "lastpass.exe",
+            "dashlane.exe", "enpass.exe", "nordpass.exe", "proton pass.exe",
+            "credentialuibroker.exe",
+        ]
+    )  # fmt: skip
+    excluded_titles: list[str] = Field(
+        default_factory=lambda: ["Windows Security", "KeePass", "Bitwarden", "1Password",
+                                 "Credential Manager", "Net Banking", "Internet Banking"]
+    )  # fmt: skip
+    capture_retention_min: int = Field(default=60, ge=5, le=1440)
+    max_image_px: int = Field(default=1024, ge=448, le=2048)  # long side sent to the vision model
+    ocr_upscale_below_px: int = Field(default=1600, ge=0, le=4000)  # upscale ×2 if smaller
+    vlm_timeout_s: int = Field(default=300, ge=30, le=1800)
+
+
 class Settings(_Section):
     version: int = SETTINGS_VERSION
     general: GeneralSettings = Field(default_factory=GeneralSettings)
@@ -196,6 +218,7 @@ class Settings(_Section):
     browser: BrowserSettings = Field(default_factory=BrowserSettings)
     memory: MemorySettings = Field(default_factory=MemorySettings)
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
+    vision: VisionSettings = Field(default_factory=VisionSettings)
 
 
 Listener = Callable[[Settings, set[str]], None]

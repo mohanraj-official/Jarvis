@@ -50,6 +50,7 @@ from jarvis.tasks.manager import TaskManager
 
 if TYPE_CHECKING:
     from jarvis.memory.service import MemoryService
+    from jarvis.vision.service import VisionService
 
 log = logging.getLogger(__name__)
 CHAT_PROFILES = ("fast", "balanced", "quality")
@@ -122,6 +123,7 @@ class ConversationService:
         self.capabilities = capabilities
         self.tools: ToolLoop | None = None  # set by services once the tool engine is ready
         self.memory: MemoryService | None = None  # set by services (Phase 8)
+        self.vision: VisionService | None = None  # set by services (Phase 10)
         # conversation id -> memories saved by an explicit "remember …" (shown in the answer)
         self._saved_now: dict[str, list[dict[str, Any]]] = {}
         self._active: dict[str, str] = {}  # conversation id -> chat.turn task id
@@ -337,6 +339,7 @@ class ConversationService:
             conv = await self.get(cid)
             try:
                 history = [m for m in await self.repo.messages(cid) if m.id != aid]
+                await self._describe_images(history, ctx)
                 user_text = next((m.content for m in reversed(history) if m.role == "user"), "")
                 saved_now = self._saved_now.pop(cid, [])
                 memory_text, memory_ids = await self._memory_section(user_text, saved_now)
@@ -523,6 +526,38 @@ class ConversationService:
                     self._active.pop(cid, None)
 
         return run
+
+    async def _describe_images(self, history: list[MessageRecord], ctx: TaskContext) -> None:
+        """Attached images are looked at by the vision model once, during the first answer
+        (FR-VIS-003); the description is stored with the message as untrusted content."""
+        user = next((m for m in reversed(history) if m.role == "user"), None)
+        if user is None:
+            return
+        atts = user.metadata.get("attachments") or []
+        texts = list(user.metadata.get("attachment_texts") or [""] * len(atts))
+        todo = [i for i, a in enumerate(atts) if a.get("kind") == "image" and not texts[i]]
+        if not todo:
+            return
+        from PIL import Image
+
+        for i in todo:
+            a = atts[i]
+            ctx.progress(None, f"Looking at {a['name']} (about a minute)")
+            try:
+                if self.vision is None:
+                    raise JarvisError.of(
+                        ErrorCode.UNAVAILABLE, "Image understanding is not set up."
+                    )
+                image = await asyncio.to_thread(_open_rgb, Path(a["path"]), Image)
+                d = await self.vision.describe(image, user.content)
+                texts[i] = f"{d.text}\n[described by {d.model} in {d.seconds:.0f} s]"
+            except JarvisError as exc:
+                texts[i] = f"[JARVIS could not look at this image: {exc.info.message}]"
+            except OSError as exc:
+                texts[i] = f"[JARVIS could not open this image: {exc.strerror or exc}]"
+        meta = {**user.metadata, "attachment_texts": texts}
+        await self.repo.set_metadata(user.id, meta)
+        user.metadata = meta
 
     async def _suggestion_cards(self, ids: list[str]) -> list[dict[str, Any]]:
         out = []
@@ -771,3 +806,9 @@ class ConversationService:
             return {"chars": len(summary)}
 
         return run
+
+
+def _open_rgb(path: Path, image_mod):
+    with image_mod.open(path) as im:
+        im.load()
+        return im.convert("RGB")
