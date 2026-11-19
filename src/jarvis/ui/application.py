@@ -11,7 +11,7 @@ import logging
 import sys
 import time
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -26,10 +26,13 @@ from jarvis.core.logging import setup_logging, shutdown_logging
 from jarvis.core.paths import AppPaths
 from jarvis.core.runtime import CoreRuntime
 from jarvis.core.single_instance import SingleInstance
+from jarvis.security.service import suggested_locations
 from jarvis.services import Services, build_services
 from jarvis.ui.app_window import MainWindow
+from jarvis.ui.approvals import ApprovalCoordinator
 from jarvis.ui.bridge import CoreBridge
 from jarvis.ui.components.feedback import Banner
+from jarvis.ui.components.locations_dialog import LocationsDialog
 from jarvis.ui.context import UiContext, UiSignals
 from jarvis.ui.floating import FloatingAssistant
 from jarvis.ui.hotkey import HotkeyManager
@@ -64,6 +67,7 @@ class DesktopApp:
         *,
         register_hotkeys: bool = True,
         show_tray: bool = True,
+        first_run_dialogs: bool = True,
     ) -> None:
         self.app = app
         self.runtime = runtime
@@ -99,6 +103,8 @@ class DesktopApp:
         self.window = MainWindow(self.ctx, self.registry)
         self.window.restore_geometry_hex(settings.ui.window_geometry)
         self.floating = FloatingAssistant(self.ctx)
+        self.approvals = ApprovalCoordinator(self.ctx, self.window, self._notify)
+        self.first_run_dialogs = first_run_dialogs
         self.watchdog = StallWatchdog(parent=self.window)
         if settings.ui.stall_watchdog:
             self.watchdog.start()
@@ -146,6 +152,7 @@ class DesktopApp:
     def show(self, minimized: bool = False) -> None:
         if not minimized or not self.ctx.extras["tray_available"]:
             self.window.show()
+            QTimer.singleShot(400, self.maybe_onboard_locations)
         if self.hotkey_result is not None and not self.hotkey_result.ok:
             self.ctx.toast("Global shortcut unavailable", self.hotkey_result.error or "", "warning")
         log.info("UI ready", extra={"ms": round((time.perf_counter() - self.started_at) * 1000)})
@@ -172,6 +179,10 @@ class DesktopApp:
         self.floating.close()
         self.window.allow_close()
         self.window.close()
+        # Delete, not just hide: a live widget tree keeps being restyled on every theme change
+        # and keeps its event connections (seen in tests that create many app instances).
+        self.floating.deleteLater()
+        self.window.deleteLater()
 
     # -- settings -----------------------------------------------------------------------
     def _settings_changed_any_thread(self, settings: Settings, changed: set[str]) -> None:
@@ -213,6 +224,20 @@ class DesktopApp:
                 "See Tasks for details.",
                 "success" if ok else "warning",
             )
+
+    def maybe_onboard_locations(self) -> None:
+        """First run: ask which folders JARVIS may use (docs/12 §3). Shown once."""
+        if not self.first_run_dialogs or self.store.current.security.locations_onboarded:
+            return
+        dlg = LocationsDialog(suggested_locations(self.services.paths.root), self.window)
+        chosen = dlg.chosen() if dlg.exec() else []
+        for s in chosen:
+            self.bridge.call(
+                self.services.security.add_workspace(s.path, s.access, s.label),
+                None,
+                lambda e: self.ctx.toast("Could not add a folder", e.message, "warning"),
+            )
+        self.ctx.update_settings({"security": {"locations_onboarded": True}})
 
     def _notify(self, title: str, body: str, tone: str) -> None:
         if self.window.isVisible() and not self.window.isMinimized():

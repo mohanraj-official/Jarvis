@@ -23,8 +23,9 @@ PERSONA_FILE = Path(__file__).resolve().parent / "prompts" / "persona.md"
 # What each capability lets the assistant do, phrased for the model (kept short: every
 # prompt token costs ~20 ms on this CPU).
 CAPABILITY_PHRASES = {
-    "tools": "use tools",
-    "system_agent": "open apps or files",
+    # The Phase 5 "tools" engine exists before the assistant may call it (Phase 6), so the
+    # model is told it can use tools only once the system agent is available.
+    "system_agent": "use tools to open apps or files",
     "browser": "browse the web",
     "memory": "remember things from other conversations",
     "voice": "listen or speak",

@@ -1,0 +1,100 @@
+"""Static security rules (prompt 05 §10, NFR-SEC-002/003). They scan the source, so a change
+that bypasses the executor or adds a raw-command tool fails the build."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+import pytest
+
+from jarvis.tools.base import COMMAND_FIELD_NAMES
+from jarvis.tools.builtin import builtin_tools
+from jarvis.tools.limits import Limits
+
+pytestmark = pytest.mark.unit
+SRC = Path(__file__).resolve().parents[2] / "src" / "jarvis"
+EXECUTOR = SRC / "tools" / "executor.py"
+# Other `.run(` receivers that are not tools: the process supervisor and subprocess itself.
+NOT_TOOLS = {"_procs", "procs", "subprocess"}
+
+
+def _receiver(node: ast.AST) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return ""
+
+
+def test_only_the_executor_calls_tool_run() -> None:
+    offenders = []
+    for path in SRC.rglob("*.py"):
+        if path == EXECUTOR:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "run"
+                and _receiver(node.func.value) not in NOT_TOOLS
+            ):
+                offenders.append(f"{path.relative_to(SRC)}:{node.lineno}")
+    assert not offenders, f"Tool.run called outside tools/executor.py: {offenders}"
+
+
+def test_executor_calls_run_exactly_once() -> None:
+    tree = ast.parse(EXECUTOR.read_text(encoding="utf-8"))
+    calls = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "run"
+        and _receiver(n.func.value) == "tool"
+    ]
+    assert len(calls) == 1
+
+
+def test_no_tool_accepts_a_raw_command_string() -> None:
+    for tool in builtin_tools(Limits()):
+        for name, field in tool.spec.input_model.model_fields.items():
+            raw_command = name.lower() in COMMAND_FIELD_NAMES and field.annotation in (
+                str,
+                str | None,
+            )
+            assert not raw_command, f"{tool.spec.name}.{name} would accept a shell command"
+
+
+def test_security_and_tools_respect_layers() -> None:
+    forbidden = {
+        "security": {"ui", "brain", "chat", "tools", "services", "app"},
+        "tools": {"ui", "brain", "chat", "services", "app"},
+    }
+    for pkg, banned in forbidden.items():
+        for path in (SRC / pkg).rglob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                mods: list[str] = []
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    mods = [node.module]
+                elif isinstance(node, ast.Import):
+                    mods = [a.name for a in node.names]
+                for m in mods:
+                    parts = m.split(".")
+                    bad = parts[0] == "jarvis" and len(parts) > 1 and parts[1] in banned
+                    assert not bad, f"{path.relative_to(SRC)} imports {m}"
+
+
+def test_policy_file_is_never_written_by_code() -> None:
+    """The policy can only change by editing the file; the UI shows it read-only."""
+    writers = {"write_text", "write_bytes", "open"}
+    for path in SRC.rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        if "permission_policy.toml" not in text:
+            continue
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, ast.Call):
+                name = _receiver(node.func)
+                assert name not in writers, (
+                    f"{path.name}:{node.lineno} writes files near the policy"
+                )

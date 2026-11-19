@@ -122,3 +122,20 @@ Approval dialogs are modal to the floating/main window but never steal focus fro
 
 ## 10. Emergency stop
 Tray item *Stop everything* and hotkey `Ctrl+Alt+Shift+J`: cancels all tasks, closes automation browser, stops voice, revokes session grants, and pauses the orchestrator until resumed (FR-SEC-015).
+
+## 11. Implementation notes (Phase 5, 2026-11-19)
+- **Policy file:** `config/permission_policy.toml`. Plain keys (`sensitive_paths`, `sensitive_names`) must come before the `[tools."…"]` tables, otherwise TOML puts them inside the last table and the file is invalid. The first draft made exactly this mistake and safe mode caught it.
+- **Additions to the §3 denylist:**
+  - **Paths:** `%LOCALAPPDATA%\Microsoft\Credentials`, Firefox profiles, `.azure`, `.docker`, `NTUSER.DAT*`, and JARVIS's own `data/` and `logs/` folders (as placeholders).
+  - **File names anywhere:** `*.pfx`, `*.p12`, `*.ppk`, `id_rsa*`, `id_ed25519*`, `credentials.json`, `token.json`.
+  - `fs.list` withholds such files from listings and reports how many were withheld.
+- **Path rules beyond §3:**
+  - Path parts ending in a dot or a space are rejected, because Windows strips them (`C:\Windows.` means `C:\Windows`).
+  - An 8.3 short name in a part that doesn't exist yet is rejected as ambiguous.
+  - A whole drive (`C:\`) cannot be authorised.
+- **Reading outside authorised locations** asks with *Allow once* only; no session or always grant is offered. Writing outside them, or to a read-only location, is denied with a pointer to the Permissions page.
+- **Grants** are scoped to the authorised folder of the call's paths (`path_prefix`). A persistent grant never auto-allows a DESTRUCTIVE tool; only a session grant can.
+- **Untrusted origin:** the level cap comes from the policy (`max_level_untrusted = 2`). Level ≥ 2 or any risk is asked with no grant shortcut, and the dialog names the sources.
+- **First run:** a dialog offers the personal folders (read only) and the JARVIS project folder (read and change), pre-ticked only if they exist. *Skip* authorises nothing.
+- **Approval dialog:** Deny has the default focus; Esc or closing the window means deny; Enter never approves a destructive action. It opens without taking focus from the app you're typing in, and a tray notification appears when JARVIS is in the background.
+- **Not yet:** the elevated helper (Phase 6), the app and domain lists (Phases 6–7), emergency stop (Phase 16; `ApprovalService.deny_all()` and `clear_session_grants()` are ready for it).

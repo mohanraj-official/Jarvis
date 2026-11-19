@@ -150,3 +150,17 @@ The core loop thread is now a daemon thread and aiosqlite's worker thread is mar
 - Slightly higher power use while an answer is being written (the model already keeps 4 cores busy then); none while idle.
 - Wall-clock budget tests are marked `timing` and `scripts/check.ps1` runs them in a second pass without coverage.
 
+
+### ADR-026 Security core shape (Phase 5, 2026-11-19)
+**Context:** Prompt 05 sketched the security core as many small files and left a few behaviours open.
+
+**Decision:**
+- **Tools run as tasks.** A tool call made outside a task (UI, developer panel) runs as a TaskManager task of the tool's resource class, so it appears on the Tasks page, respects slots and can be cancelled. A call made inside a task (an agent turn, Phase 6) runs inline in that task's slot.
+- **Repositories** for tool calls, approvals, grants and workspaces live in one module (`data/repos/security.py`); the audit log has its own module because of the hash chain.
+- **`workspaces` table** is created in Phase 5 (migration 0004) without `project_id`; Phase 8 adds the column (docs/10 §4).
+- **Persona honesty:** the `tools` capability means the engine exists. The persona tells the model it can "use tools" only when `system_agent` (Phase 6) is available, so the model never claims to use tools it cannot call.
+- **Safe mode:** an invalid policy file starts JARVIS with a built-in read-only policy rather than refusing to start. The tools capability then shows *Experimental* with the reason.
+
+**Consequences:**
+- Every tool call is visible in Tasks and Activity, and is audited, even when it's denied before running.
+- One place (`tools/executor.py`) calls `Tool.run`; a static test enforces this.

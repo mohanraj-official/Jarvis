@@ -253,3 +253,18 @@ class ApprovalDecision(BaseModel):
 - Every registered tool: spec validity, `input_model` strictness, preview present when required, timeout set, name unique.
 - Provider contract suite (fake + Ollama when available).
 - Agent spec validation and permission intersection tests.
+
+## 8. Implementation notes (Phase 5, CONTRACT_VERSION 0.2.0)
+Additions and clarifications over §1–§6, as implemented in `contracts/tools.py`, `contracts/approvals.py` and `contracts/policy.py`:
+- **`StrictModel`:** a base for tool input models (`extra="forbid"`, `strict=True`), so `"123"` is not silently turned into a number. Registration refuses an input model that allows extra fields.
+- **New `ToolSpec` fields:**
+  - `path_args: tuple[(field, "read"|"write"|"delete"), …]`: the executor canonicalises and scope-checks these fields and passes the canonical path to the tool.
+  - `output_trust`: `UNTRUSTED` for tools whose output carries external text (`fs.read_text`).
+  - `batch`: a batch tool must support preview, like a destructive one.
+- **`ExecutionContext`** is a dataclass, not a pydantic model, because it carries a cancel token and a progress callback. It adds `untrusted_sources` (shown in approvals); `call_id` is filled by the executor.
+- **`ToolResult`** adds `decision` (`auto_allowed | approved | denied_policy | rejected_user | timed_out_approval`) and `truncated`. `ToolCallSummary` is the payload of `tool.started` / `tool.completed`.
+- **`ApprovalRequest`:**
+  - adds `args_summary` (redacted arguments plus a `why` line), `requested_at`, and `default_decision`, which is always `deny`: Enter never approves;
+  - `risks` is a list (stable JSON order).
+- **`PolicyDecision`** is `{effect: allow|ask|deny, reasons, allowed_decisions, deny_code, grant_id}`. The decision function is `PermissionManager.decide()` (§3.1 step 4 calls it `evaluate`).
+- **`ToolError`** is an alias of `JarvisError`.

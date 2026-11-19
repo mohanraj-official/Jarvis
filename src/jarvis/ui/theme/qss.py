@@ -139,6 +139,9 @@ QProgressBar::chunk {{ background: {p.accent}; border-radius: 3px; }}
 QListWidget, QTreeWidget, QTableWidget {{
     background: transparent; border: none; outline: none;
 }}
+QTableWidget {{ alternate-background-color: {p.bg_input}; gridline-color: transparent; }}
+QTableWidget::item {{ padding: 4px 8px; }}
+QTableWidget::item:selected {{ background: {p.accent_soft}; color: {p.text_primary}; }}
 QListWidget::item, QTreeWidget::item {{ padding: 6px 8px; border-radius: {rc}px; }}
 QListWidget::item:hover, QTreeWidget::item:hover {{ background: {p.bg_hover}; }}
 QListWidget::item:selected, QTreeWidget::item:selected {{ background: {p.accent_soft}; color: {p.text_primary}; }}

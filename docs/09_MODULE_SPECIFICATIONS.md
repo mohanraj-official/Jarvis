@@ -155,6 +155,28 @@ class PathGuard:
 ```
 **Covers:** FR-SEC-001…010, 013, 014.
 
+**As implemented (Phase 5):**
+- **Contracts:** `contracts/tools.py`, `contracts/approvals.py`, `contracts/policy.py` (`CONTRACT_VERSION` 0.2.0; additions over docs/11 are listed there).
+- **Policy:** `security/policy.py` loads and validates `config/permission_policy.toml` and records its SHA-256. Missing or invalid file → **safe mode**: a built-in policy with only `fs.list/stat/read_text` and `sys.info`, plus a banner on the Permissions page. The most specific pattern wins (exact name, then the longest glob); a tool matching no rule is denied.
+- **PathGuard** (`security/paths_guard.py`):
+  - **Rejected outright:** device (`\\?\`, `\\.\`) and UNC paths, alternate data streams, relative and drive-relative paths, `..`, and parts ending in a dot or space.
+  - **Canonicalised:** `realpath` resolves junctions and symlinks; 8.3 short names are expanded with `GetLongPathNameW`, or rejected if they can't be.
+  - **Precedence:** the sensitive denylist (paths and file-name globs) beats any authorised folder. Nested folders: the most specific one decides.
+- **Decision function:** `security/permissions.py` `decide()` is pure (rules listed in its docstring and tested as a table). `PermissionManager` keeps session grants in memory and loads persistent grants from the database. `PermissionManager.evaluate` in the sketch above is called `decide`.
+- **Approvals:** `security/approvals.py` waits on a future with a timeout (300 s by default, set in the policy). A cancelled waiting call withdraws its request, and every decision is audited.
+- **Audit log:** `security/audit.py` keeps the hash chain. `verify()` returns `VerifyResult(ok, entries, first_bad_seq, reason)`. `append()` returns the sequence number.
+- **Secrets:** `security/secrets.py` wraps `keyring` under the service name `jarvis:<name>`. `security/origin.py` holds the turn-trust scaffolding. `security/service.py` (`SecurityService`) owns all of the above, plus authorised locations, grants and housekeeping.
+- **Tools:**
+  - `tools/base.py`: `Tool`, plus registration checks (strict input model, preview for destructive or batch tools, no raw-command fields, path arguments exist).
+  - `tools/registry.py`, `tools/limits.py` (limits and output truncation).
+  - `tools/executor.py`: the 8-step pipeline. It runs tools as TaskManager tasks of the tool's resource class, or inline when the call already belongs to a task.
+- **Built-in tools (level 1):** `fs.list`, `fs.stat`, `fs.read_text` (output marked untrusted), `sys.info`.
+- **Storage:** migration `0004_security`. Repositories are in one module, `data/repos/security.py`, rather than five files.
+- **UI:**
+  - `ui/components/approval_dialog.py`, `ui/approvals.py` (queue and coordinator), `ui/components/locations_dialog.py` (first run), `ui/components/run_tool.py` (developer panel in Settings → Advanced).
+  - Pages: `ui/pages/permissions.py` (`Ctrl+5`), `ui/pages/activity.py` (`Ctrl+6`).
+- **Not yet:** inline approval *cards* in chat. The assistant can't call tools until Phase 6, so approvals use the dialog. `action_card.py` also moves to Phase 6. App and domain lists come with Phases 6 and 7.
+
 ---
 
 ## M06 Windows system agent (`tools/builtin/{fs,apps,procs,sysinfo,uia,shell_templates}`, `security/elevation`) — Phase 6

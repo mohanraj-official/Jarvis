@@ -4,6 +4,30 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-19: Phase 5: Permission and tool execution engine (v0.5.0)
+- **New dependency:** keyring 25.7.0 (MIT; plus jaraco.* MIT, more-itertools MIT, pywin32-ctypes BSD-3). No downloads.
+- **New code:**
+  - Contracts `contracts/tools.py`, `approvals.py`, `policy.py` (`CONTRACT_VERSION` 0.2.0).
+  - `config/permission_policy.toml` (the docs/12 §2 matrix and the sensitive denylist).
+  - `security/`: policy loader with checksum and safe mode; PathGuard; a pure decision function; PermissionManager with session and persistent grants; ApprovalService; hash-chained AuditLog; SecretStore (Windows Credential Manager); origin scaffolding; SecurityService.
+  - `tools/`: tool base with registration checks; registry; limits and output truncation; **ToolExecutor**, the only path that runs tools (8-step pipeline, every outcome audited).
+  - Read-only tools `fs.list`, `fs.stat`, `fs.read_text` (output marked untrusted) and `sys.info`.
+  - Migration `0004_security` (tool calls, approvals, grants, append-only audit log, authorised locations); `data/repos/security.py`.
+  - `[security]` settings: limits within hard bounds, first-run flag, developer tools.
+- **UI:**
+  - Approval dialog: only the permitted buttons; Deny is the default and Enter never approves; preview; untrusted-source warning; countdown; queued; doesn't steal focus; tray notification in the background.
+  - Permissions page (`Ctrl+5`): locations, grants with revoke, the policy shown read-only with its SHA-256.
+  - Activity page (`Ctrl+6`): filters, details with audit entries, *Verify integrity*.
+  - First-run "Which folders may JARVIS use?" dialog.
+  - Developer "Run tool" panel (Settings → Advanced).
+  - New original icons: shield, log.
+- **Fixed:**
+  - UI tests leaked every app window, so each theme switch restyled all of them (one test took 70 s). Windows are now deleted on teardown; the UI suite went from about 145 s to 28 s.
+  - The fake model's per-token delay depended on the Windows timer resolution (1 ms became 15.6 ms). It now keeps its average delay.
+  - The persona would have told the model it can "use tools" as soon as the engine existed. That phrase now waits for Phase 6.
+  - The first policy draft put its denylist inside the last TOML table. Safe mode caught it; the file is fixed and a test guards it.
+- **Tests:** PathGuard attack cases (24, including a real junction into `C:\Windows` and 8.3 names); decision table (53 checks); executor end to end (13); static rules (only the executor calls `Tool.run`; no raw-command fields; layering; the policy file is never written by code); tool contract suite; secrets and truncation; Phase 5 UI (9).
+
 ### 2026-11-19: Phase 4: Chat and conversation (v0.4.0)
 - **New dependency:** pypdf 7.1.1 (BSD-3) for PDF attachments. No downloads.
 - **New code:**

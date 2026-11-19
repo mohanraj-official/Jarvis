@@ -80,20 +80,20 @@ Last updated: 2026-11-19 (Phase 3 complete).
 
 | ID | Requirement | Pri | Phase | Status | Evidence |
 |---|---|---|---|---|---|
-| FR-SEC-001 | Tool registry with typed specs (name, schemas, level, risk flags, timeout) | P0 | 5 | Planned | — |
-| FR-SEC-002 | Central `ToolExecutor` is the only path to run tools (validate → authorise → approve → execute → audit) | P0 | 5 | Planned | — |
-| FR-SEC-003 | `PermissionManager` evaluates level, risk, scope (paths/apps/domains), policy and grants | P0 | 5 | Planned | — |
-| FR-SEC-004 | Approval flow with preview, "allow once / for this session / always (where permitted) / deny" | P0 | 5 | Planned | — |
-| FR-SEC-005 | Authorised-locations model (workspaces) and sensitive-path denylist | P0 | 5 | Planned | — |
-| FR-SEC-006 | Audit log (append-only, hash-chained) of every tool call and decision | P0 | 5 | Planned | — |
-| FR-SEC-007 | Timeouts and cancellation enforced for every tool | P0 | 5 | Planned | — |
-| FR-SEC-008 | Permissions dashboard: view/revoke grants, policy, recent decisions | P0 | 5 | Planned | — |
-| FR-SEC-009 | Activity Logs page: searchable audit/tool history | P0 | 5 | Planned | — |
-| FR-SEC-010 | No arbitrary shell tool; command execution only via allowlisted command templates | P0 | 5 | Planned | — |
+| FR-SEC-001 | Tool registry with typed specs (name, schemas, level, risk flags, timeout) | P0 | 5 | Implemented & tested | `tools/registry.py` + `tools/base.py validate_spec`; `tests/contract/test_tools.py` (contract per tool, bad specs refused, unique names, name format) |
+| FR-SEC-002 | Central `ToolExecutor` is the only path to run tools (validate → authorise → approve → execute → audit) | P0 | 5 | Implemented & tested | `tools/executor.py`; `tests/integration/test_executor.py` (13); static `test_only_the_executor_calls_tool_run`, `test_executor_calls_run_exactly_once` |
+| FR-SEC-003 | `PermissionManager` evaluates level, risk, scope (paths/apps/domains), policy and grants | P0 | 5 | Implemented & tested | `security/permissions.py decide()`; `tests/unit/security/test_permissions.py` decision table (23 cases) + scoped grants, deny codes, safe mode |
+| FR-SEC-004 | Approval flow with preview, "allow once / for this session / always (where permitted) / deny" | P0 | 5 | Implemented & tested | `security/approvals.py`, `ui/components/approval_dialog.py`; `test_destructive_tool_preview_session_grant_and_revoke`, `test_approval_timeout_denies`, `test_cancelling_a_waiting_call_withdraws_the_approval`, `tests/ui/test_approvals.py` |
+| FR-SEC-005 | Authorised-locations model (workspaces) and sensitive-path denylist | P0 | 5 | Implemented & tested | `security/paths_guard.py`, `workspaces`; `tests/unit/security/test_paths_guard.py` (24 attack cases incl. junction into C:\Windows, 8.3 names, ADS, UNC, `..`) |
+| FR-SEC-006 | Audit log (append-only, hash-chained) of every tool call and decision | P0 | 5 | Implemented & tested | `security/audit.py`; `test_audit_chain_detects_tampering_after_1000_entries` (triggers block UPDATE/DELETE; edit after dropping trigger detected at the exact entry) |
+| FR-SEC-007 | Timeouts and cancellation enforced for every tool | P0 | 5 | Implemented & tested | spec `timeout_s` enforced with `asyncio.timeout`, task cancellation; `test_validation_timeout_unknown_and_output_truncation`, `test_cancelling_a_waiting_call_withdraws_the_approval` |
+| FR-SEC-008 | Permissions dashboard: view/revoke grants, policy, recent decisions | P0 | 5 | Implemented & tested | `ui/pages/permissions.py`; `test_permissions_page_add_toggle_remove_location`; grants revoke `test_destructive_tool_preview_session_grant_and_revoke` |
+| FR-SEC-009 | Activity Logs page: searchable audit/tool history | P0 | 5 | Implemented & tested | `ui/pages/activity.py`; `test_activity_page_lists_calls_and_verifies_audit` |
+| FR-SEC-010 | No arbitrary shell tool; command execution only via allowlisted command templates | P0 | 5 | Implemented, not fully tested | No shell tool exists; registration refuses raw-command fields (`test_raw_command_field_is_refused`, `test_no_tool_accepts_a_raw_command_string`). Command templates themselves arrive with Phase 6 |
 | FR-SEC-011 | Elevated helper: separate process launched with UAC per request, fixed operation allowlist, signed request | P0 | 6 | Planned | — |
 | FR-SEC-012 | Prompt-injection defences: untrusted-content tagging, no tool calls derived solely from untrusted content without user confirmation | P0 | 16 | Planned | — |
-| FR-SEC-013 | Secrets in Windows Credential Manager via keyring; never in logs, DB or prompts | P0 | 5 | Planned | — |
-| FR-SEC-014 | Resource limits per tool (max file size, max files per batch, max output bytes) | P0 | 5 | Planned | — |
+| FR-SEC-013 | Secrets in Windows Credential Manager via keyring; never in logs, DB or prompts | P0 | 5 | Implemented & tested | `security/secrets.py` (keyring → Windows Credential Manager, `jarvis:<name>`); `test_secret_round_trip_is_namespaced_and_never_logged`, `test_secrets_are_redacted_from_records` |
+| FR-SEC-014 | Resource limits per tool (max file size, max files per batch, max output bytes) | P0 | 5 | Implemented & tested | `tools/limits.py` + `[security]` settings with hard bounds; `test_validation_timeout_unknown_and_output_truncation` (64 KB-style truncation, read size limit), `test_truncate_output_shrinks_longest_strings_and_lists` |
 | FR-SEC-015 | Emergency stop: one action cancels all tasks and pauses automation | P0 | 16 | Planned | — |
 | FR-SEC-016 | Dependency and license audit script | P1 | 16 | Planned | — |
 
@@ -260,12 +260,12 @@ Last updated: 2026-11-19 (Phase 3 complete).
 | NFR-REL-005 | Graceful shutdown | All child processes terminated (process-tree kill) within 10 s | Implemented & tested | Job Object: `test_job_object_kills_children_when_parent_dies`; shutdown `test_shutdown_cancels_active_tasks` |
 | NFR-REL-006 | DB migrations safe | Backup before migration; failure rolls back and keeps old DB | Implemented & tested | `test_failed_migration_restores_previous_state` |
 | NFR-SEC-001 | Least privilege | App process never elevated; elevated helper lives per operation only | Planned | — |
-| NFR-SEC-002 | Single execution path | 100 % of tool calls pass through `ToolExecutor` (static + runtime test) | Planned | — |
-| NFR-SEC-003 | No arbitrary shell | No tool accepts a raw command string | Implemented, not fully tested | No shell anywhere: `tests/architecture/test_imports.py`; tool layer arrives Ph5 |
+| NFR-SEC-002 | Single execution path | 100 % of tool calls pass through `ToolExecutor` (static + runtime test) | Implemented & tested | static AST tests in `tests/security/test_static_rules.py` + every executor path writes `tool_calls` and audit (integration) |
+| NFR-SEC-003 | No arbitrary shell | No tool accepts a raw command string | Implemented & tested | no shell anywhere (`tests/architecture`), no raw-command tool fields (registration + static test) |
 | NFR-SEC-004 | Local services bind to loopback only | Ollama on `127.0.0.1`; JARVIS opens no listening ports except the single-instance named pipe/local socket | Implemented, not fully tested | Ollama client loopback-only; managed server binds 127.0.0.1; no JARVIS listening port besides the instance pipe (full port test in Ph16) |
-| NFR-SEC-005 | Secrets handling | Credentials only in Windows Credential Manager; redaction in logs verified by test | Planned | — |
+| NFR-SEC-005 | Secrets handling | Credentials only in Windows Credential Manager; redaction in logs verified by test | Implemented & tested | keyring only; redaction of args/results/audit verified (`test_secrets_are_redacted_from_records`); values never logged (test) |
 | NFR-SEC-006 | Untrusted content isolation | Web/document/OCR text wrapped and labelled; cannot trigger tool execution without user-originated intent | Planned | — |
-| NFR-SEC-007 | Audit integrity | Hash-chained audit log; verification command | Planned | — |
+| NFR-SEC-007 | Audit integrity | Hash-chained audit log; verification command | Implemented & tested | hash chain + `verify()` + *Verify integrity* button; tamper test at 1 000 entries |
 | NFR-PRV-001 | No telemetry | No analytics or crash-report uploads; outbound connections only to user-initiated targets and model downloads | Planned | — |
 | NFR-PRV-002 | Inspectable memory | Everything JARVIS remembers is viewable, editable, deletable and exportable | Planned | — |
 | NFR-PRV-003 | Audio privacy | Microphone audio not stored unless debug recording enabled; mic state always visible | Planned | — |

@@ -113,7 +113,7 @@ CREATE TABLE projects (
   id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, root_path TEXT, description TEXT,
   created_at TEXT NOT NULL, last_opened_at TEXT, settings_json TEXT NOT NULL DEFAULT '{}'
 );
-CREATE TABLE workspaces (                  -- authorised locations (SEC + DEV)
+CREATE TABLE workspaces (                  -- authorised locations (SEC + DEV); created in Phase 5 (0004), project_id added in Phase 8
   id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, label TEXT NOT NULL,
   access TEXT NOT NULL CHECK (access IN ('read','read_write')),
   kind TEXT NOT NULL CHECK (kind IN ('folder','dev_project')),
@@ -162,36 +162,81 @@ CREATE TABLE task_events (
 );
 ```
 
-### Tool calls, approvals, grants, audit (Phase 5)
+### Tool calls, approvals, grants, audit, authorised locations (Phase 5, migration `0004_security`, as implemented)
 ```sql
 CREATE TABLE tool_calls (
-  id TEXT PRIMARY KEY, task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+  id              TEXT PRIMARY KEY,
+  task_id         TEXT REFERENCES tasks(id) ON DELETE SET NULL,
   conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
-  agent_id TEXT NOT NULL, tool TEXT NOT NULL, args_json TEXT NOT NULL,   -- redacted
-  level INTEGER NOT NULL CHECK (level IN (1,2,3)), risk TEXT NOT NULL DEFAULT '',
-  decision TEXT NOT NULL CHECK (decision IN ('auto_allowed','approved','denied_policy','rejected_user','timed_out_approval')),
-  status TEXT NOT NULL CHECK (status IN ('ok','error','denied','cancelled','timeout')),
-  error_code TEXT, result_summary TEXT, started_at TEXT NOT NULL, finished_at TEXT, duration_ms INTEGER
+  agent_id        TEXT NOT NULL,
+  tool            TEXT NOT NULL,
+  args_json       TEXT NOT NULL,                       -- redacted
+  level           INTEGER NOT NULL CHECK (level IN (1,2,3)),
+  risk            TEXT NOT NULL DEFAULT '',            -- comma-separated RiskFlag values
+  origin          TEXT NOT NULL DEFAULT 'trusted' CHECK (origin IN ('trusted','untrusted')),
+  decision        TEXT CHECK (decision IN ('auto_allowed','approved','denied_policy','rejected_user','timed_out_approval')),
+  status          TEXT NOT NULL CHECK (status IN ('running','ok','error','denied','cancelled','timeout')),
+  error_code      TEXT,
+  result_summary  TEXT,                                -- redacted, short
+  started_at      TEXT NOT NULL,
+  finished_at     TEXT,
+  duration_ms     INTEGER
 );
+CREATE INDEX ix_tool_calls_started ON tool_calls(started_at DESC);
+CREATE INDEX ix_tool_calls_tool ON tool_calls(tool, started_at DESC);
+
 CREATE TABLE approvals (
-  id TEXT PRIMARY KEY, tool_call_id TEXT NOT NULL REFERENCES tool_calls(id) ON DELETE CASCADE,
-  preview_json TEXT NOT NULL, requested_at TEXT NOT NULL, decided_at TEXT,
-  decision TEXT CHECK (decision IN ('allow_once','allow_session','allow_always','deny','timeout'))
+  id           TEXT PRIMARY KEY,
+  tool_call_id TEXT NOT NULL REFERENCES tool_calls(id) ON DELETE CASCADE,
+  preview_json TEXT NOT NULL,
+  requested_at TEXT NOT NULL,
+  decided_at   TEXT,
+  decision     TEXT CHECK (decision IN ('allow_once','allow_session','allow_always','deny','timeout'))
 );
+
+-- Persistent ("Always allow") grants. Session grants live in memory only.
 CREATE TABLE permission_grants (
-  id TEXT PRIMARY KEY, tool_pattern TEXT NOT NULL, scope_json TEXT NOT NULL DEFAULT '{}',
-  effect TEXT NOT NULL CHECK (effect IN ('allow','deny')),
-  created_at TEXT NOT NULL, expires_at TEXT, note TEXT
+  id           TEXT PRIMARY KEY,
+  tool_pattern TEXT NOT NULL,
+  scope_json   TEXT NOT NULL DEFAULT '{}',
+  effect       TEXT NOT NULL CHECK (effect IN ('allow','deny')),
+  created_at   TEXT NOT NULL,
+  expires_at   TEXT,
+  note         TEXT
 );
+
 CREATE TABLE audit_log (
-  seq INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL,
-  actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT, level INTEGER, outcome TEXT NOT NULL,
+  seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts           TEXT NOT NULL,
+  actor        TEXT NOT NULL,
+  action       TEXT NOT NULL,
+  target       TEXT,
+  level        INTEGER,
+  outcome      TEXT NOT NULL,
   details_json TEXT NOT NULL DEFAULT '{}',
-  prev_hash TEXT NOT NULL, hash TEXT NOT NULL      -- sha256(prev_hash || canonical_json(row without hash))
+  prev_hash    TEXT NOT NULL,
+  hash         TEXT NOT NULL      -- sha256(prev_hash || canonical JSON of the row without hash)
 );
--- Triggers raise on UPDATE/DELETE of audit_log (append-only)
+CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+
+-- Authorised locations. `project_id` is added by the Phase 8 migration that creates `projects`.
+CREATE TABLE workspaces (
+  id         TEXT PRIMARY KEY,
+  path       TEXT NOT NULL UNIQUE,          -- canonical, case-folded
+  label      TEXT NOT NULL,
+  access     TEXT NOT NULL CHECK (access IN ('read','read_write')),
+  kind       TEXT NOT NULL DEFAULT 'folder' CHECK (kind IN ('folder','dev_project')),
+  created_at TEXT NOT NULL
+);
 ```
-Session-scoped grants live in memory only; `permission_grants` stores persistent ("always") grants.
+Notes:
+- `tool_calls.status` also has `running` (written when a call starts) and `origin` records trust. Calls still `running` at start-up (the app was killed) are marked `cancelled`, and approvals left open are marked `timeout`.
+- Session-scoped grants live in memory only; `permission_grants` stores persistent ("Always allow") grants. `scope_json` may hold `{"path_prefix": "<authorised folder>"}`.
+- `workspaces` is created here, earlier than the Phase 8 plan, because PathGuard needs it now. `project_id` is added by the migration that creates `projects` (§4).
+- `audit_log.hash = sha256(prev_hash + canonical JSON of the row without hash)`, where canonical means sorted keys and no spaces. The first entry's `prev_hash` is 64 zeros.
 
 ### Models (Phase 3)
 ```sql

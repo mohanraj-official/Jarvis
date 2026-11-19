@@ -22,6 +22,7 @@ from jarvis.ui.components.basic import (
     TextField,
     Toggle,
 )
+from jarvis.ui.components.run_tool import RunToolPanel
 from jarvis.ui.context import UiContext
 from jarvis.ui.hotkey import parse_combo
 from jarvis.ui.pages.common import PageBase
@@ -171,6 +172,21 @@ class SettingsPage(PageBase):
             )
         )
         adv.body.addWidget(Divider())
+        self.dev_tools = Toggle("Developer tools")
+        self.dev_tools.setChecked(s.security.developer_tools)
+        self.dev_tools.toggled.connect(self._set_dev_tools)
+        adv.body.addLayout(
+            _row(
+                "Developer tools",
+                "Run any tool by hand. It goes through the same permission checks, approvals "
+                "and activity log as everything else.",
+                self.dev_tools,
+            )
+        )
+        self.run_tool = RunToolPanel(ctx)
+        self.run_tool.setVisible(s.security.developer_tools)
+        adv.body.addWidget(self.run_tool)
+        adv.body.addWidget(Divider())
         about = Label(
             f"JARVIS {__version__} · Python {sys.version.split()[0]} · {ctx.paths.mode} mode",
             "muted",
@@ -229,6 +245,10 @@ class SettingsPage(PageBase):
             f"Press {result.combo} anywhere to open the floating assistant.",
             "success",
         )
+
+    def _set_dev_tools(self, enabled: bool) -> None:
+        self.run_tool.setVisible(enabled)
+        self.ctx.update_settings({"security": {"developer_tools": enabled}})
 
     def _on_settings(self, settings: Settings, changed: set[str]) -> None:
         if "ui.hotkey_floating" in changed:

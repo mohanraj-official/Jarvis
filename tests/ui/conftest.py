@@ -38,9 +38,20 @@ def desktop(qapp, paths: AppPaths) -> Iterator:
 
     services.models.provider = FakeProvider(models={})
     services.models.runtime = FakeRuntime("stopped")
-    desk = DesktopApp(qapp, runtime, services, store, register_hotkeys=False, show_tray=False)
+    desk = DesktopApp(
+        qapp,
+        runtime,
+        services,
+        store,
+        register_hotkeys=False,
+        show_tray=False,
+        first_run_dialogs=False,
+    )
     try:
         yield desk
     finally:
         desk.teardown()
+        from PySide6.QtCore import QCoreApplication, QEvent
+
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         assert runtime.stop(timeout=10)

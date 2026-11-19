@@ -1,0 +1,139 @@
+# JARVIS permission policy (docs/12 §2). Loaded and validated at start-up; its SHA-256 is shown on
+# the Permissions page and every change is written to the audit log. If this file is invalid,
+# JARVIS starts in safe mode (read-only tools only).
+#
+# [tools."<glob>"]  default = allow | ask | deny
+#   session_grant  may the approval offer "Allow for this session"?
+#   always_grant   may it offer "Always allow"? (never for destructive/irreversible/external tools)
+# Path arguments are always checked against authorised locations and the sensitive list below.
+# The most specific (longest) matching pattern wins. A tool matching no pattern is denied.
+# Risk flags always override: IRREVERSIBLE / EXTERNAL_COMMUNICATION ask every time, FINANCIAL is
+# denied, SYSTEM_CHANGE requires level 3 (docs/12 §1).
+
+version = 1
+max_level_trusted = 3      # highest level a call traceable to the user may reach
+max_level_untrusted = 2    # calls influenced by web/file content: never L3 (and always asked)
+approval_timeout_s = 300   # unanswered approvals are denied after 5 minutes
+
+# Always denied, whatever is authorised (docs/12 §3). %VAR% is expanded; * matches anything.
+sensitive_paths = [
+  "C:\\Windows",
+  "C:\\Program Files*",
+  "C:\\ProgramData",
+  "%APPDATA%\\Microsoft\\Credentials",
+  "%APPDATA%\\Microsoft\\Protect",
+  "%LOCALAPPDATA%\\Microsoft\\Credentials",
+  "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data",
+  "%LOCALAPPDATA%\\Google\\Chrome\\User Data",
+  "%APPDATA%\\Mozilla\\Firefox\\Profiles",
+  "%USERPROFILE%\\.ssh",
+  "%USERPROFILE%\\.aws",
+  "%USERPROFILE%\\.gnupg",
+  "%USERPROFILE%\\.azure",
+  "%USERPROFILE%\\.docker",
+  "%USERPROFILE%\\NTUSER.DAT*",
+  "{jarvis_data}",           # JARVIS's own database, settings and logs: internal services only
+  "{jarvis_logs}",
+]
+sensitive_names = ["*.kdbx", "*.pem", "*.key", "*.pfx", "*.p12", ".env", ".env.*", "id_rsa*", "id_ed25519*", "*.ppk", "credentials.json", "token.json"]
+
+# Tool rules come after the plain keys above (TOML puts later keys inside the last table).
+
+# -- Files ------------------------------------------------------------------------------------
+[tools."fs.list"]
+default = "allow"
+[tools."fs.stat"]
+default = "allow"
+[tools."fs.read_text"]
+default = "allow"
+[tools."fs.search"]
+default = "allow"
+[tools."fs.write_text"]
+default = "ask"
+always_grant = true
+[tools."fs.create_dir"]
+default = "ask"
+always_grant = true
+[tools."fs.copy"]
+default = "ask"
+always_grant = true
+[tools."fs.move"]
+default = "ask"
+always_grant = true
+[tools."fs.rename"]
+default = "ask"
+always_grant = true
+[tools."fs.delete"]
+default = "ask"
+[tools."fs.delete_permanent"]
+default = "ask"
+session_grant = false
+
+# -- System and apps --------------------------------------------------------------------------
+[tools."sys.*"]
+default = "allow"
+[tools."apps.list"]
+default = "allow"
+[tools."procs.list"]
+default = "allow"
+[tools."apps.*"]
+default = "ask"
+always_grant = true
+[tools."procs.kill"]
+default = "ask"
+session_grant = false
+[tools."cmd.run_template"]
+default = "ask"
+[tools."uia.*"]
+default = "ask"
+always_grant = true
+[tools."elevated.*"]
+default = "ask"
+session_grant = false
+
+# -- Web, screen, memory, media, development (phases 7–13) ------------------------------------
+[tools."web.search"]
+default = "allow"
+[tools."web.read"]
+default = "allow"
+[tools."web.extract*"]
+default = "allow"
+[tools."web.*"]
+default = "ask"
+always_grant = true
+[tools."web.submit"]
+default = "ask"
+session_grant = false
+[tools."web.download"]
+default = "ask"
+session_grant = false
+[tools."screen.*"]
+default = "ask"
+always_grant = true
+[tools."memory.search"]
+default = "allow"
+[tools."memory.*"]
+default = "ask"
+always_grant = true
+[tools."memory.delete"]
+default = "ask"
+[tools."image.*"]
+default = "ask"
+always_grant = true
+[tools."media.*"]
+default = "ask"
+always_grant = true
+[tools."dev.*"]
+default = "ask"
+[tools."git.*"]
+default = "ask"
+always_grant = true
+[tools."git.push"]
+default = "ask"
+session_grant = false
+[tools."git.pull"]
+default = "ask"
+session_grant = false
+[tools."github.*"]
+default = "ask"
+session_grant = false

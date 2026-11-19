@@ -83,9 +83,18 @@ class FakeProvider(ProviderBase):
             )
             return
         tokens = reply.split(" ")
+        debt = 0.0
         for i, tok in enumerate(tokens):
             if self.token_delay:
-                await asyncio.sleep(self.token_delay)
+                # Windows timers tick every ~15.6 ms unless something raises the resolution,
+                # so sleep(0.001) per token would really take 15.6 ms. Keep the *average* delay
+                # honest: yield every token, sleep once enough delay has built up.
+                debt += self.token_delay
+                if debt >= 0.016:
+                    await asyncio.sleep(debt)
+                    debt = 0.0
+                else:
+                    await asyncio.sleep(0)
             yield ChatChunk(content=tok if i == 0 else " " + tok)
         yield ChatChunk(
             done=True,

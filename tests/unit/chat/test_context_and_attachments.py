@@ -34,6 +34,10 @@ def test_persona_is_honest_and_stable_within_a_day() -> None:
     # Limits must not read as "cannot write long answers" (a 4B model refused essays when the
     # list said "remember things between conversations" next to "answer concisely").
     assert "long essays" in p1 and "whole conversation" in p1 and "from other conversations" in p1
+    caps.set("tools", CapabilityStatus.AVAILABLE, "engine only (Phase 5)")
+    assert "use tools" in persona(caps, NOW).split("cannot yet")[1], (
+        "engine ≠ assistant can call tools"
+    )
     caps.set("browser", CapabilityStatus.AVAILABLE, "ok")
     assert "browse the web" in persona(caps, NOW).split("cannot yet")[0]
 

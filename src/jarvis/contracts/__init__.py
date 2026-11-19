@@ -15,7 +15,7 @@ from jarvis.contracts.tasks import (
     TaskState,
 )
 
-CONTRACT_VERSION = "0.1.0"
+CONTRACT_VERSION = "0.2.0"  # 0.2.0: Phase 5 tool/approval/policy contracts (docs/11)
 
 __all__ = [
     "ACTIVE_STATES",

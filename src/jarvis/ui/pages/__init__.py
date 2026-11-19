@@ -4,8 +4,10 @@ from jarvis.ui.page_registry import PageRegistry, PageSpec
 
 
 def register_default_pages(registry: PageRegistry) -> None:
+    from jarvis.ui.pages.activity import ActivityPage
     from jarvis.ui.pages.assistant import AssistantPage
     from jarvis.ui.pages.models import ModelsPage
+    from jarvis.ui.pages.permissions import PermissionsPage
     from jarvis.ui.pages.settings import SettingsPage
     from jarvis.ui.pages.system_monitor import SystemMonitorPage
     from jarvis.ui.pages.tasks import TasksPage
@@ -22,6 +24,14 @@ def register_default_pages(registry: PageRegistry) -> None:
         )
     )
     registry.register(PageSpec("models", "Models", "cpu", "System", ModelsPage, shortcut="Ctrl+4"))
+    registry.register(
+        PageSpec(
+            "permissions", "Permissions", "shield", "System", PermissionsPage, shortcut="Ctrl+5"
+        )
+    )
+    registry.register(
+        PageSpec("activity", "Activity", "log", "System", ActivityPage, shortcut="Ctrl+6")
+    )
     registry.register(
         PageSpec("settings", "Settings", "settings", "System", SettingsPage, shortcut="Ctrl+,")
     )

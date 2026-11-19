@@ -52,7 +52,15 @@ def main() -> int:
     runtime.start()
     services = runtime.call(build_services(paths, settings, bus, store, start_engine=False))
     runtime.add_shutdown_hook("services", services.close)
-    desk = DesktopApp(app, runtime, services, store, register_hotkeys=False, show_tray=False)
+    desk = DesktopApp(
+        app,
+        runtime,
+        services,
+        store,
+        register_hotkeys=False,
+        show_tray=False,
+        first_run_dialogs=False,
+    )
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -84,7 +92,36 @@ def main() -> int:
                 break
         pump(16)  # let the idle-time auto-title finish
 
+    # Security pages with real content: authorise the project folder (read only) in this
+    # temporary home, run a few read-only tools, and trigger one approval (outside the folder).
+    from jarvis.contracts.tools import ExecutionContext, ToolCall
+
+    sec, ex = services.security, services.executor
+    runtime.call(sec.add_workspace(str(paths.root), "read", "JARVIS project"))
+    runtime.call(ex.execute(ToolCall(tool="fs.list", args={"path": str(paths.root)})))
+    runtime.call(ex.execute(ToolCall(tool="sys.info", args={})))
+    runtime.call(ex.execute(ToolCall(tool="fs.read_text", args={"path": "C:\\Windows\\win.ini"})))
+    outside = str(paths.root.parent / "README-outside.txt")
+    pending = desk.bridge.call(
+        ex.execute(
+            ToolCall(tool="fs.read_text", args={"path": outside}, rationale="Summarise the file"),
+            ExecutionContext(user_intent="What does the README next to the project say?"),
+        )
+    )
+    pump(1.0)
     written = []
+    if desk.approvals.current is not None:
+        dlg = desk.approvals.current
+        dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        pump(0.3)
+        path = out / "dark-approval.png"
+        dlg.grab().save(str(path))
+        written.append(path)
+        dlg._decide("deny")
+    end = time.monotonic() + 5
+    while not pending.done() and time.monotonic() < end:
+        pump(0.1)
+
     for theme in ("dark", "light"):
         desk.theme.apply(theme)
         for page_id in win.pages:

@@ -19,7 +19,15 @@ pytestmark = pytest.mark.ui
 
 def test_window_shows_only_implemented_pages(desktop, qtbot) -> None:
     win = desktop.window
-    assert list(win.pages) == ["assistant", "tasks", "monitor", "models", "settings"]
+    assert list(win.pages) == [
+        "assistant",
+        "tasks",
+        "monitor",
+        "models",
+        "permissions",
+        "activity",
+        "settings",
+    ]
     assert win.sidebar.page_ids() == list(win.pages)
     assert desktop.services.capabilities.get("desktop_ui").status is CapabilityStatus.AVAILABLE
     win.show()

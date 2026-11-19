@@ -120,6 +120,17 @@ class ChatSettings(_Section):
     max_input_chars: int = Field(default=32_000, ge=1000, le=200_000)
 
 
+class SecuritySettings(_Section):
+    """Resource limits for tools (docs/12 §9), adjustable only within these hard bounds."""
+
+    max_read_mb: float = Field(default=1.0, gt=0, le=20)  # largest file read into context
+    max_batch_files: int = Field(default=500, ge=1, le=5000)
+    max_output_kb: int = Field(default=64, ge=4, le=1024)  # tool output handed to the model
+    default_timeout_s: float = Field(default=30.0, gt=0, le=600)
+    locations_onboarded: bool = False  # first-run "authorised locations" dialog shown
+    developer_tools: bool = False  # show the "Run tool" panel in Settings → Advanced
+
+
 class Settings(_Section):
     version: int = SETTINGS_VERSION
     general: GeneralSettings = Field(default_factory=GeneralSettings)
@@ -130,6 +141,7 @@ class Settings(_Section):
     externals: ExternalsSettings = Field(default_factory=ExternalsSettings)
     models: ModelSettings = Field(default_factory=ModelSettings)
     chat: ChatSettings = Field(default_factory=ChatSettings)
+    security: SecuritySettings = Field(default_factory=SecuritySettings)
 
 
 Listener = Callable[[Settings, set[str]], None]

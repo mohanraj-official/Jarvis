@@ -14,7 +14,7 @@ from jarvis.brain.catalog import load_catalog
 from jarvis.brain.model_manager import ModelManager
 from jarvis.brain.providers.ollama import OllamaProvider
 from jarvis.chat.service import ConversationService
-from jarvis.core.capabilities import CapabilityRegistry
+from jarvis.core.capabilities import CapabilityRegistry, CapabilityStatus
 from jarvis.core.config import Settings, SettingsStore
 from jarvis.core.events import EventBus
 from jarvis.core.externals import ExternalsRegistry
@@ -26,7 +26,12 @@ from jarvis.data.repos.conversations import ConversationRepository
 from jarvis.data.repos.models import ModelRepository
 from jarvis.data.repos.tasks import TaskRepository
 from jarvis.integrations.ollama_runtime import OllamaRuntime
+from jarvis.security.service import SecurityService
 from jarvis.tasks.manager import TaskManager
+from jarvis.tools.builtin import builtin_tools
+from jarvis.tools.executor import ToolExecutor
+from jarvis.tools.limits import Limits
+from jarvis.tools.registry import ToolRegistry
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +48,9 @@ class Services:
     tasks: TaskManager
     models: ModelManager
     chat: ConversationService
+    security: SecurityService
+    tools: ToolRegistry
+    executor: ToolExecutor
     migration: migrate.MigrationReport
     interrupted_tasks: list[str]
 
@@ -53,6 +61,7 @@ class Services:
         shutdown-hook timeout, and the database is always closed (shielded from cancellation).
         """
         self.chat.close()
+        await self.security.close()  # deny anything still waiting for approval
         grace = min(self.settings.runtime.shutdown_timeout_s, 3.0)
         try:
             await asyncio.wait_for(self.tasks.shutdown(grace=grace), grace + 2.0)
@@ -115,6 +124,20 @@ async def build_services(
     )
     chat = ConversationService(ConversationRepository(db), models, tasks, bus, store, capabilities)
     await chat.start()
+    security = SecurityService(db, bus, paths)
+    await security.start()
+    limits = Limits.from_settings(settings.security)
+    registry = ToolRegistry(builtin_tools(limits, security.guard.is_sensitive))
+    executor = ToolExecutor(
+        registry, security.permissions, security.guard, security.approvals, security.audit,
+        security.calls, security.grant_repo, tasks, bus, capabilities, limits,
+    )  # fmt: skip
+    capabilities.set(
+        "tools",
+        CapabilityStatus.EXPERIMENTAL if security.loaded.safe_mode else CapabilityStatus.AVAILABLE,
+        security.loaded.error
+        or f"{len(registry)} read-only tools; the assistant cannot use them yet (Phase 6).",
+    )
     if start_engine:
         await models.start()
     return Services(
@@ -128,6 +151,9 @@ async def build_services(
         tasks=tasks,
         models=models,
         chat=chat,
+        security=security,
+        tools=registry,
+        executor=executor,
         migration=report,
         interrupted_tasks=interrupted,
     )

@@ -165,3 +165,22 @@ Icon states: idle, working (badge), listening (red dot), paused, error. Menu: Op
 - **Task strip:** not built; chat turns appear on the Tasks page instead.
 - **Floating window:** same `ConversationView` in compact mode, following whichever conversation is open in the main window (and vice versa).
 - **Empty state:** example prompts that work with chat only (no tool use yet).
+
+## 12. Implementation notes (Phase 5, 2026-11-19)
+- **Approval dialog (§4.4)** as built:
+  - Contents: "JARVIS wants to: …", a level pill (Read only / Changes things / Administrator), risk pills, an untrusted-content warning naming the sources, *You asked*, *JARVIS's reason* (labelled, never trusted), *Why JARVIS is asking*, details (redacted arguments), the preview list, a "cannot be undone" banner when relevant, and a countdown to automatic denial.
+  - Buttons right-aligned: Deny · Always allow · Allow for this session · Allow once, showing only those the policy permits.
+  - Deny has default focus; Esc or closing means deny; Enter never approves a destructive action.
+  - One dialog at a time (queued). It opens without taking focus; when the main window is hidden it stays on top and a tray notification appears.
+  - Not built yet: inline approval cards in chat (Phase 6).
+- **Permissions (§4.7), `Ctrl+5`:**
+  - Authorised locations (add with access choice, change access, remove) and granted permissions (revoke, end all session permissions).
+  - The policy shown read-only with path, SHA-256 and every rule; the always-blocked list; a safe-mode banner when the file is invalid.
+  - The "Apps and websites" card says these lists arrive in Phases 6–7 (nothing editable that would do nothing). The planned *Command templates* tab arrives with Phase 6.
+- **Activity (§4.7), `Ctrl+6`:**
+  - Search plus result and level filters over the last 500 calls.
+  - The details pane shows level, actor, origin, decision, redacted arguments, the result summary and the call's audit entries.
+  - *Verify integrity* re-checks the whole hash chain.
+  - It refreshes live (debounced) only while visible. A plain table widget is enough at this size; a model/view table can replace it if the history grows.
+- **First run:** "Which folders may JARVIS use?" appears 0.4 s after the main window first shows, once.
+- **Developer tools:** Settings → Advanced → toggle shows the *Run tool* panel (tool picker, JSON arguments pre-filled with an example, result as JSON).

@@ -57,7 +57,8 @@ def main() -> int:
     (home / "data").mkdir()
     (home / "data" / "settings.toml").write_text(
         "version = 1\n[general]\nclose_to_tray = false\n"
-        '[ui]\nhotkey_floating = "Ctrl+Alt+Shift+F12"\n',
+        '[ui]\nhotkey_floating = "Ctrl+Alt+Shift+F12"\n'
+        "[security]\nlocations_onboarded = true\n",
         encoding="utf-8",
     )
     env = {**os.environ, "JARVIS_HOME": str(home)}

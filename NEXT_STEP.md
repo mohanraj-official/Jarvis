@@ -1,28 +1,26 @@
 # Next Step
 
-## Phase 5: Permission and tool execution engine
-Prompt: [prompts/05_PERMISSION_AND_TOOL_ENGINE.md](prompts/05_PERMISSION_AND_TOOL_ENGINE.md)
+## Phase 6: Windows system agent (completes the MVP)
+Prompt: [prompts/06_WINDOWS_SYSTEM_AGENT.md](prompts/06_WINDOWS_SYSTEM_AGENT.md)
 
 ### Goal
-Build the security core that every later capability (Windows control, browser, files, dev agent) must pass through. The LLM may only *propose* actions; this layer validates and enforces them.
-- Tool contracts and registry, and one `ToolExecutor` pipeline: validate → policy decision → approval → run with limits → redact → audit. Nothing else may call a tool.
-- `PermissionManager` with three levels (L1 read, L2 normal, L3 elevated), a policy file with checksum, and saved "always" grants that you can revoke.
-- `PathGuard`: authorised folders, a sensitive-location denylist, and protection against `..`, junctions, alternate data streams, UNC paths and 8.3 short-name tricks.
-- Approvals: a dialog or inline chat card showing a preview, risks and an untrusted-source warning; Deny is the default for destructive actions; requests time out after 5 minutes.
-- Hash-chained, append-only audit log with *Verify integrity*.
-- Secrets in Windows Credential Manager via `keyring`; never logged.
-- Permissions page and Activity page.
-- A first set of **read-only** tools to prove the pipeline: `fs.list`, `fs.stat`, `fs.read_text`, `sys.info`. They are runnable from a developer-only "Run tool" panel. The LLM does not call tools until Phase 6.
+Let JARVIS act on the laptop, safely, through the Phase 5 executor:
+- **Files:** write, create folders, copy, move and rename with a preview and an undo journal; delete via the Recycle Bin; permanent delete as a separate tool that asks every time. Batches are limited to 500 items and can be paused or cancelled.
+- **Apps and processes:** find installed apps from the Start menu and launch them by their real target (never a free-form command line); close apps politely; force-kill as a separate tool that asks every time.
+- **Command templates:** a fixed list such as `git status`, `pytest` and `explorer /select`, with typed and validated parameters. There is still no shell.
+- **UI Automation** for simple, approved clicks and typing in a named app.
+- **Elevated helper:** a separate small program started with a Windows UAC prompt for each operation (winget install/uninstall, allowlisted services), with signed requests. JARVIS itself never runs as administrator.
+- **Tool use in chat:** "open VS Code" or "organise my Downloads by type" become validated tool calls, with action cards and the approval cards from Phase 5.
 
 ### Prerequisites
-- [x] Phases 1–4 completed; `scripts\check.ps1` passes; live chat tests pass on qwen3:4b-instruct.
-- [ ] Owner go-ahead. One new dependency: `keyring` (MIT). No downloads.
-- [ ] During the phase: choose which folders JARVIS may read (first-run dialog; defaults are listed in `docs/12` §3).
+- [x] Phases 1–5 completed; `scripts\check.ps1` passes.
+- [ ] Owner go-ahead. New dependencies: `pywinauto` (BSD-3) and `comtypes` (MIT). No model downloads.
+- [ ] Authorised locations chosen: the first-run dialog appears the next time you start JARVIS (or use Permissions → Add folder).
 
 ### Acceptance criteria
-- FR-SEC-001…010, 013, 014 marked with evidence; NFR-SEC-002/003/005/007 verified by tests.
-- A static test proves only the executor calls `Tool.run`, and no tool accepts a raw command string.
-- PathGuard attack-case tests pass; the audit chain detects tampering; approvals never block other tasks.
+- Tool list and levels per `docs/09` M06 and the `docs/12` §2 matrix; every tool passes the contract suite.
+- SC-02…05 and SC-15 demonstrated with the real model, including previews, approvals, undo and the audit trail.
+- The elevated helper refuses anything outside its compiled-in allowlist, stale or reused requests, and bad signatures (tests).
 - `scripts\check.ps1` passes; status files updated; completion report delivered.
 
 ### How to start
