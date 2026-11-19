@@ -34,6 +34,18 @@ Measured through the full chat path (`ConversationService` → ModelManager → 
 
 Before the Phase 4 fixes (ADR-024) the first token took 7–10 s even when warm: a ~900-token persona with a per-minute timestamp defeated the prompt cache, and title jobs loaded the Fast model between turns, unloading Balanced. SC-01 / NFR-PERF-007 (≤ 4 s warm) is met; a cold start does not meet 4 s and relies on pre-warm.
 
+### 0.2 Tool turns in chat (Phase 6, 2026-11-19)
+Real qwen3:4b-instruct through the full stack (`tests/integration/test_chat_tools_live.py`), per-step timings from Ollama:
+
+| Request | Tools offered | Steps | Prompt | Time | Result |
+|---|---|---|---|---|---|
+| "How much disk space and RAM am I using?" | 3 | 2 | ~1 500 tokens | 22–40 s | `sys.info`; correct used/free figures (after adding explicit "used" fields) |
+| "Organise the files in … by file type" | 10 | 2 | 1 777 tokens | 25–57 s | one approved `fs.organize`; 5 files sorted; undoable |
+| Same, before the router fix (15 tools incl. window control) | 15 | 5 | 2 481–3 437 tokens | 116–153 s | detours (`fs.create_dir` ×3), nothing moved |
+| "In one sentence, what is a CPU?" | 0 | 1 | short | 3–6 s | plain answer |
+
+Prompt reading runs at ~47–53 tokens/s when not cached (the first tool step); later steps reuse Ollama's cache (3–6 s). Generation slows to ~6–9 tokens/s with a 2–3 k-token context, against ~13 with a short one. All 29 tool definitions together would cost ~3 000 tokens, hence the router (ADR-027).
+
 ## 1. Categories
 
 | Code | Meaning |

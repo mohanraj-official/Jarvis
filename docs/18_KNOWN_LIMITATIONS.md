@@ -43,3 +43,7 @@ Limitations known at Phase 0. Runtime bugs go to `KNOWN_ISSUES.md`; this file co
 - JARVIS never enters passwords, payment or banking details, never completes purchases, never bypasses CAPTCHAs, never sends messages/submits forms without confirmation.
 - No arbitrary shell execution by the model.
 - No permanent administrator mode.
+| LIM-23 | Small local models are unreliable at multi-step tool use (observed with qwen3:4b-instruct: it created folders it did not need, and stopped after listing instead of moving) | JARVIS offers few, relevant tools per request (router) and high-level tools for common jobs (`fs.organize`). Every step still needs approval where policy says so, so a confused model wastes time but cannot do harm unapproved |
+| LIM-24 | A tool turn takes 20–60 s on this laptop (a prompt with tool definitions of ~1 700–2 500 tokens is read at ~50 tokens/s when not cached; generation runs at ~6–13 tokens/s with a longer context) | Measured in docs/06 §0.2. Plain chat stays fast (no tools offered) |
+| LIM-25 | UI Automation (observed): pywinauto takes ~2.5 s to import (done lazily); window titles can reveal what the user is working on (kept local, marked untrusted); apps running as administrator cannot be controlled (UIPI); `uia.click` moves the real mouse only for controls without the Invoke pattern | — |
+

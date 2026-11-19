@@ -10,6 +10,7 @@ import asyncio
 import logging
 from dataclasses import dataclass
 
+from jarvis.agents.single_loop import ToolLoop
 from jarvis.brain.catalog import load_catalog
 from jarvis.brain.model_manager import ModelManager
 from jarvis.brain.providers.ollama import OllamaProvider
@@ -26,12 +27,15 @@ from jarvis.data.repos.conversations import ConversationRepository
 from jarvis.data.repos.models import ModelRepository
 from jarvis.data.repos.tasks import TaskRepository
 from jarvis.integrations.ollama_runtime import OllamaRuntime
+from jarvis.security.elevation.client import ElevationClient, is_elevated
 from jarvis.security.service import SecurityService
 from jarvis.tasks.manager import TaskManager
 from jarvis.tools.builtin import builtin_tools
+from jarvis.tools.builtin.cmd_templates import load_templates
 from jarvis.tools.executor import ToolExecutor
 from jarvis.tools.limits import Limits
 from jarvis.tools.registry import ToolRegistry
+from jarvis.tools.undo import UndoStore
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +55,7 @@ class Services:
     security: SecurityService
     tools: ToolRegistry
     executor: ToolExecutor
+    elevation: ElevationClient
     migration: migrate.MigrationReport
     interrupted_tasks: list[str]
 
@@ -62,6 +67,7 @@ class Services:
         """
         self.chat.close()
         await self.security.close()  # deny anything still waiting for approval
+        self.elevation.close()  # remove the session key folder
         grace = min(self.settings.runtime.shutdown_timeout_s, 3.0)
         try:
             await asyncio.wait_for(self.tasks.shutdown(grace=grace), grace + 2.0)
@@ -127,16 +133,41 @@ async def build_services(
     security = SecurityService(db, bus, paths)
     await security.start()
     limits = Limits.from_settings(settings.security)
-    registry = ToolRegistry(builtin_tools(limits, security.guard.is_sensitive))
+    undo = UndoStore(db)
+    elevation = ElevationClient(paths.temp)
+    templates, template_error = await asyncio.to_thread(
+        load_templates, paths.config / "command_templates.toml"
+    )
+    if template_error:
+        log.error("command templates invalid, none available: %s", template_error)
+    registry = ToolRegistry(
+        builtin_tools(
+            limits,
+            security.guard.is_sensitive,
+            undo=undo,
+            guard=security.guard,
+            procs=procs,
+            externals=externals,
+            templates=templates,
+            elevation=elevation,
+        )
+    )
     executor = ToolExecutor(
         registry, security.permissions, security.guard, security.approvals, security.audit,
         security.calls, security.grant_repo, tasks, bus, capabilities, limits,
+        running_elevated=is_elevated(),
     )  # fmt: skip
     capabilities.set(
         "tools",
         CapabilityStatus.EXPERIMENTAL if security.loaded.safe_mode else CapabilityStatus.AVAILABLE,
-        security.loaded.error
-        or f"{len(registry)} read-only tools; the assistant cannot use them yet (Phase 6).",
+        security.loaded.error or f"{len(registry)} tools, all through the permission engine.",
+    )
+    chat.tools = ToolLoop(executor, registry, security)
+    capabilities.set(
+        "system_agent",
+        CapabilityStatus.EXPERIMENTAL if security.loaded.safe_mode else CapabilityStatus.AVAILABLE,
+        "The assistant can use tools in chat (files, apps, processes, commands, windows, "
+        "installs), each through the permission engine.",
     )
     if start_engine:
         await models.start()
@@ -154,6 +185,7 @@ async def build_services(
         security=security,
         tools=registry,
         executor=executor,
+        elevation=elevation,
         migration=report,
         interrupted_tasks=interrupted,
     )

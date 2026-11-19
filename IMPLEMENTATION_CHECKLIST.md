@@ -89,8 +89,8 @@ Last updated: 2026-11-19 (Phase 3 complete).
 | FR-SEC-007 | Timeouts and cancellation enforced for every tool | P0 | 5 | Implemented & tested | spec `timeout_s` enforced with `asyncio.timeout`, task cancellation; `test_validation_timeout_unknown_and_output_truncation`, `test_cancelling_a_waiting_call_withdraws_the_approval` |
 | FR-SEC-008 | Permissions dashboard: view/revoke grants, policy, recent decisions | P0 | 5 | Implemented & tested | `ui/pages/permissions.py`; `test_permissions_page_add_toggle_remove_location`; grants revoke `test_destructive_tool_preview_session_grant_and_revoke` |
 | FR-SEC-009 | Activity Logs page: searchable audit/tool history | P0 | 5 | Implemented & tested | `ui/pages/activity.py`; `test_activity_page_lists_calls_and_verifies_audit` |
-| FR-SEC-010 | No arbitrary shell tool; command execution only via allowlisted command templates | P0 | 5 | Implemented, not fully tested | No shell tool exists; registration refuses raw-command fields (`test_raw_command_field_is_refused`, `test_no_tool_accepts_a_raw_command_string`). Command templates themselves arrive with Phase 6 |
-| FR-SEC-011 | Elevated helper: separate process launched with UAC per request, fixed operation allowlist, signed request | P0 | 6 | Planned | — |
+| FR-SEC-010 | No arbitrary shell tool; command execution only via allowlisted command templates | P0 | 5 | Implemented & tested | command templates only (no shell); registration refuses raw-command fields; template injection tests |
+| FR-SEC-011 | Elevated helper: separate process launched with UAC per request, fixed operation allowlist, signed request | P0 | 6 | Implemented, not fully tested | `security/elevation/*`; `tests/security/test_elevation.py` (signature, freshness, replay, allowlist, signed results, private folder ACL). Real UAC run pending (M6-03) |
 | FR-SEC-012 | Prompt-injection defences: untrusted-content tagging, no tool calls derived solely from untrusted content without user confirmation | P0 | 16 | Planned | — |
 | FR-SEC-013 | Secrets in Windows Credential Manager via keyring; never in logs, DB or prompts | P0 | 5 | Implemented & tested | `security/secrets.py` (keyring → Windows Credential Manager, `jarvis:<name>`); `test_secret_round_trip_is_namespaced_and_never_logged`, `test_secrets_are_redacted_from_records` |
 | FR-SEC-014 | Resource limits per tool (max file size, max files per batch, max output bytes) | P0 | 5 | Implemented & tested | `tools/limits.py` + `[security]` settings with hard bounds; `test_validation_timeout_unknown_and_output_truncation` (64 KB-style truncation, read size limit), `test_truncate_output_shrinks_longest_strings_and_lists` |
@@ -101,18 +101,18 @@ Last updated: 2026-11-19 (Phase 3 complete).
 
 | ID | Requirement | Pri | Phase | Status | Evidence |
 |---|---|---|---|---|---|
-| FR-SYS-001 | List/search installed and running applications | P0 | 6 | Planned | — |
-| FR-SYS-002 | Launch applications (allowlist + Start-menu resolution), focus, close gracefully | P0 | 6 | Planned | — |
-| FR-SYS-003 | Process inspection (CPU, RAM, path) | P0 | 6 | Planned | — |
-| FR-SYS-004 | File tools: list, read (text, size-capped), search, stat, create, write, append, copy, move, rename, mkdir | P0 | 6 | Planned | — |
-| FR-SYS-005 | Delete via Recycle Bin by default; permanent delete only with explicit confirmation | P0 | 6 | Planned | — |
-| FR-SYS-006 | Batch operations with preview and undo journal (moves/renames/copies) | P1 | 6 | Planned | — |
-| FR-SYS-007 | System info: CPU, RAM, disks, battery, network status | P0 | 6 | Planned | — |
-| FR-SYS-008 | Approved command templates (e.g. `git status`, `python -m pytest`) with argument validation | P0 | 6 | Planned | — |
-| FR-SYS-009 | UI Automation: list windows, inspect control tree, click/type into named controls | P1 | 6 | Planned | — |
-| FR-SYS-010 | Permitted settings: volume, brightness, dark/light mode, default power plan query | P2 | 6 | Planned | — |
-| FR-SYS-011 | Elevated operations via helper: winget install/uninstall by package ID, service start/stop from allowlist | P1 | 6 | Planned | — |
-| FR-SYS-012 | Open file/folder/URL with default handler (URL only http/https) | P0 | 6 | Planned | — |
+| FR-SYS-001 | List/search installed and running applications | P0 | 6 | Implemented & tested | `apps.list` (shell:AppsFolder, 118 apps in 0.85 s), `procs.list`; `test_launch_and_close_notepad`, `test_sc05_disk_and_ram_are_real_values` |
+| FR-SYS-002 | Launch applications (allowlist + Start-menu resolution), focus, close gracefully | P0 | 6 | Implemented & tested | `apps.launch` (by AppUserModelID, granted per app), `apps.focus`, `apps.close` (WM_CLOSE + 5 s); real Notepad launch/close test (`live_desktop`) |
+| FR-SYS-003 | Process inspection (CPU, RAM, path) | P0 | 6 | Implemented & tested | `procs.list` (memory, CPU), `procs.kill` (preview, refusals); `test_kill_refuses_windows_and_jarvis_processes` |
+| FR-SYS-004 | File tools: list, read (text, size-capped), search, stat, create, write, append, copy, move, rename, mkdir | P0 | 6 | Implemented & tested | `fs.*` tools; `tests/integration/test_system_tools.py` (write never overwrites silently, rename/create/copy/search) |
+| FR-SYS-005 | Delete via Recycle Bin by default; permanent delete only with explicit confirmation | P0 | 6 | Implemented & tested | `fs.delete` → Recycle Bin (`SHFileOperationW` + `FOF_ALLOWUNDO`, verified), `fs.delete_permanent` asks every time; `test_sc04_*`, `test_permanent_delete_asks_every_time_without_grants` |
+| FR-SYS-006 | Batch operations with preview and undo journal (moves/renames/copies) | P1 | 6 | Implemented & tested | batch preview, journal (migration 0005), `fs.undo`, pause/cancel; `test_sc03_organise_downloads_preview_approve_verify_undo`, `test_cancelled_batch_journals_only_what_was_done`, UI Undo button test |
+| FR-SYS-007 | System info: CPU, RAM, disks, battery, network status | P0 | 6 | Implemented & tested | `sys.info` (CPU, RAM used/free, disks used/free, network, battery, uptime); live SC-05 answer matched real values |
+| FR-SYS-008 | Approved command templates (e.g. `git status`, `python -m pytest`) with argument validation | P0 | 6 | Implemented & tested | `config/command_templates.toml` + `cmd.run_template`; `tests/unit/tools/test_cmd_templates.py` (15 injection attempts), real python_version/git runs |
+| FR-SYS-009 | UI Automation: list windows, inspect control tree, click/type into named controls | P1 | 6 | Implemented & tested | `uia.*` (pywinauto UIA); live test types into and clicks a test window (`live_desktop`), elevated windows refused |
+| FR-SYS-010 | Permitted settings: volume, brightness, dark/light mode, default power plan query | P2 | 6 | Planned | P2, not built in Phase 6 (volume, brightness, theme, power plan) |
+| FR-SYS-011 | Elevated operations via helper: winget install/uninstall by package ID, service start/stop from allowlist | P1 | 6 | Implemented, not fully tested | elevated helper + `elevated.*` tools; protocol/helper/client tests incl. real helper process (dry run, non-elevated). Real UAC install pending the owner's go-ahead (M6-03) |
+| FR-SYS-012 | Open file/folder/URL with default handler (URL only http/https) | P0 | 6 | Implemented & tested | `sys.open_path` (programs asked every time), `sys.open_url` (http/https only); `test_open_url_and_executable_paths_are_guarded` |
 
 ## WEB — Browser automation (Phase 7)
 
@@ -259,7 +259,7 @@ Last updated: 2026-11-19 (Phase 3 complete).
 | NFR-REL-004 | Worker process supervision | Crashed STT/TTS worker restarts with back-off (max 3 in 5 min), then reports *Unavailable* | Planned | — |
 | NFR-REL-005 | Graceful shutdown | All child processes terminated (process-tree kill) within 10 s | Implemented & tested | Job Object: `test_job_object_kills_children_when_parent_dies`; shutdown `test_shutdown_cancels_active_tasks` |
 | NFR-REL-006 | DB migrations safe | Backup before migration; failure rolls back and keeps old DB | Implemented & tested | `test_failed_migration_restores_previous_state` |
-| NFR-SEC-001 | Least privilege | App process never elevated; elevated helper lives per operation only | Planned | — |
+| NFR-SEC-001 | Least privilege | App process never elevated; elevated helper lives per operation only | Implemented & tested | JARVIS never elevated: executor refuses level ≥ 2 when running elevated (`test_jarvis_running_elevated_refuses_changes`); helper lives per operation |
 | NFR-SEC-002 | Single execution path | 100 % of tool calls pass through `ToolExecutor` (static + runtime test) | Implemented & tested | static AST tests in `tests/security/test_static_rules.py` + every executor path writes `tool_calls` and audit (integration) |
 | NFR-SEC-003 | No arbitrary shell | No tool accepts a raw command string | Implemented & tested | no shell anywhere (`tests/architecture`), no raw-command tool fields (registration + static test) |
 | NFR-SEC-004 | Local services bind to loopback only | Ollama on `127.0.0.1`; JARVIS opens no listening ports except the single-instance named pipe/local socket | Implemented, not fully tested | Ollama client loopback-only; managed server binds 127.0.0.1; no JARVIS listening port besides the instance pipe (full port test in Ph16) |

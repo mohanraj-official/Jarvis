@@ -4,6 +4,34 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-19: Phase 6: Windows system agent, MVP complete (v0.6.0)
+- **New dependencies:** pywinauto 0.6.9 (BSD-3), comtypes 1.5.0 (MIT), six (MIT). No downloads.
+- **New tools (31 in total):**
+  - Files: write, folders, copy, move, sort by type (`fs.organize`), rename, Recycle Bin delete, permanent delete, undo, search.
+  - Apps and processes: list, launch, focus, close, kill.
+  - Open a path or a URL; approved command templates; UI Automation (list, inspect, click, type).
+  - Administrator operations through the UAC helper (winget install/uninstall, two allowlisted services).
+- **Undo journal** (migration `0005_undo`): batches journal each step, and the chat shows an Undo button.
+- **Elevated helper:** separate process started through UAC for one operation; HMAC-signed, fresh, single-use requests in a folder only the user can read; compiled-in allowlist; signed results; winget from its fixed location. JARVIS refuses to change anything if it is itself started as administrator.
+- **Tool use in chat:** a keyword router offers relevant tools per request (plain chat gets none); native tool calls run through the executor; action cards show progress and results; approvals appear inline in the visible chat (dialog otherwise); actions are remembered in later turns; limits of 6 steps and 12 calls.
+- **Executor:**
+  - grants scoped per app, process or template (`scope_arg`);
+  - argument-dependent risk (opening a program counts as irreversible);
+  - path checks for lists of paths;
+  - pausable batches.
+- **Fixed:**
+  - A chat turn hit by an unexpected error stayed "streaming" forever; it now ends as failed with a trace ID.
+  - A tool call could fail to be recorded if its task row was not written yet; it now retries, then records it unlinked.
+  - COM threads already initialised by comtypes made later shell calls fail ("Cannot change thread mode").
+  - The sys.* allow rule would have auto-allowed opening files and URLs; open tools now ask.
+  - The router offered window-control tools for "by file type".
+  - The model reported free RAM as used; `sys.info` now gives explicit used figures.
+  - Contract tests guard that every tool has a policy rule and that no level-2+ tool is auto-allowed.
+- **Tests:**
+  - File tools end to end (SC-03/04 with undo and cancellation), templates (15 injection attempts), elevation (protocol, real helper process in dry-run mode, ACL, forged results).
+  - Scripted-model chat scenarios (SC-02…05, injection, limits), chat UI (cards, inline approval, Undo, restore).
+  - Live desktop tests (Notepad launch/close; UIA on a test window) and live model tests (SC-05, SC-03, plain chat).
+
 ### 2026-11-19: Phase 5: Permission and tool execution engine (v0.5.0)
 - **New dependency:** keyring 25.7.0 (MIT; plus jaraco.* MIT, more-itertools MIT, pywin32-ctypes BSD-3). No downloads.
 - **New code:**

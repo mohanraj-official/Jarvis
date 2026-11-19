@@ -316,6 +316,13 @@ class ModelManager:
         base.update({k: v for k, v in overrides.items() if v is not None})
         return GenerationOptions(**base)
 
+    async def supports_tools(self, profile: ProfileName) -> bool:
+        """Whether the profile's model can call tools natively (Ollama capability "tools")."""
+        try:
+            return "tools" in await self._capabilities_of(self.model_for(profile))
+        except JarvisError:
+            return False
+
     async def build_request(
         self, profile: ProfileName, messages: list[ChatMessage], **kw: Any
     ) -> ChatRequest:

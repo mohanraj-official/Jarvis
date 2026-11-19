@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import re
 import time
@@ -19,6 +20,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from jarvis.agents.single_loop import MAX_STEPS, ToolLoop, TurnState, tool_schema
 from jarvis.brain.model_manager import ModelManager
 from jarvis.brain.tokens import CHARS_PER_TOKEN
 from jarvis.chat.attachments import read_attachment
@@ -31,7 +33,7 @@ from jarvis.contracts.chat import (
     TokenDelta,
     TurnStarted,
 )
-from jarvis.contracts.errors import ErrorCode, JarvisError
+from jarvis.contracts.errors import ErrorCode, ErrorInfo, JarvisError
 from jarvis.contracts.events import Event
 from jarvis.contracts.llm import ChatMessage
 from jarvis.contracts.tasks import TaskSpec
@@ -39,6 +41,7 @@ from jarvis.core.capabilities import CapabilityRegistry, CapabilityStatus
 from jarvis.core.clock import utc_now
 from jarvis.core.config import SettingsStore
 from jarvis.core.events import EventBus
+from jarvis.core.ids import new_trace_id
 from jarvis.data.repos.conversations import ConversationRepository
 from jarvis.tasks.context import TaskContext
 from jarvis.tasks.manager import TaskManager
@@ -84,6 +87,18 @@ class _Title(BaseModel):
     title: str = Field(description="3 to 6 plain words in Title Case")
 
 
+def _view(m: ChatMessage) -> dict[str, str]:
+    """A message as shown in the prompt viewer (tool calls written out)."""
+    content = m.content
+    if m.tool_calls:
+        calls = "; ".join(
+            f"{c.name}({json.dumps(c.arguments, ensure_ascii=False)[:300]})" for c in m.tool_calls
+        )
+        content = (content + "\n" if content else "") + f"[calls tools: {calls}]"
+    role = f"tool {m.tool_name}" if m.role == "tool" else m.role
+    return {"role": role, "content": content}
+
+
 class ConversationService:
     def __init__(
         self,
@@ -100,6 +115,7 @@ class ConversationService:
         self.bus = bus
         self.store = store
         self.capabilities = capabilities
+        self.tools: ToolLoop | None = None  # set by services once the tool engine is ready
         self._active: dict[str, str] = {}  # conversation id -> chat.turn task id
         self._last_prompt: dict[str, PromptView] = {}
         self._prewarmed: dict[str, float] = {}  # conversation id -> monotonic time
@@ -300,41 +316,81 @@ class ConversationService:
                     summary=conv.summary,
                     summary_upto=conv.summary_upto,
                 )
-                req = await self.models.build_request(
-                    conv.profile,  # type: ignore[arg-type]
-                    built.messages,
-                    options={
-                        "temperature": self.settings.temperature,
-                        "num_predict": self.settings.max_answer_tokens,
-                    },
-                )
-                model = req.model
-                self._last_prompt[cid] = PromptView(
-                    conversation_id=cid,
-                    model=model,
-                    messages=[m.model_dump(include={"role", "content"}) for m in built.messages],
-                    estimated_tokens=built.estimated_tokens,
-                    num_ctx=req.options.num_ctx or 0,
-                    dropped_messages=len(built.dropped),
-                    used_summary=built.used_summary,
-                )
-                ctx.progress(None, f"Thinking with {model}")
+                messages = list(built.messages)
+                user_text = next((m.content for m in reversed(history) if m.role == "user"), "")
+                specs = []
+                profile = conv.profile  # type: ignore[assignment]
+                if (
+                    self.tools is not None
+                    and user_text
+                    and await self.models.supports_tools(profile)
+                ):
+                    specs = self.tools.select(user_text)
+                if specs:
+                    messages.insert(1, await self.tools.system_note())
+                schemas = [tool_schema(s) for s in specs]
+                state = TurnState(user_text)
+                options = {
+                    "temperature": self.settings.temperature,
+                    "num_predict": self.settings.max_answer_tokens,
+                }
                 last_emit = time.perf_counter()
                 batch_s = self.settings.stream_batch_ms / 1000
-                async for chunk in self.models.provider.stream(req):
-                    if chunk.content:
-                        if first_token_ms is None:
-                            first_token_ms = (time.perf_counter() - started) * 1000
-                            ctx.progress(None, "Answering")
-                        parts.append(chunk.content)
-                        pending.append(chunk.content)
-                        now = time.perf_counter()
-                        if now - last_emit >= batch_s:
-                            self._emit_delta(cid, aid, pending, parts)
-                            pending = []
-                            last_emit = now
-                    if chunk.done:
-                        usage, done_reason = chunk.usage, chunk.done_reason
+                while True:
+                    req = await self.models.build_request(
+                        profile, messages, options=options, tools=schemas
+                    )
+                    model = req.model
+                    self._last_prompt[cid] = PromptView(
+                        conversation_id=cid,
+                        model=model,
+                        messages=[_view(m) for m in messages],
+                        estimated_tokens=built.estimated_tokens,
+                        num_ctx=req.options.num_ctx or 0,
+                        dropped_messages=len(built.dropped),
+                        used_summary=built.used_summary,
+                        tools=[s.name for s in specs] if schemas else [],
+                    )
+                    ctx.progress(None, f"Thinking with {model}")
+                    step_parts: list[str] = []
+                    tool_calls = []
+                    async for chunk in self.models.provider.stream(req):
+                        if chunk.content:
+                            if first_token_ms is None:
+                                first_token_ms = (time.perf_counter() - started) * 1000
+                                ctx.progress(None, "Answering")
+                            parts.append(chunk.content)
+                            step_parts.append(chunk.content)
+                            pending.append(chunk.content)
+                            now = time.perf_counter()
+                            if now - last_emit >= batch_s:
+                                self._emit_delta(cid, aid, pending, parts)
+                                pending = []
+                                last_emit = now
+                        tool_calls += chunk.tool_calls
+                        if chunk.done:
+                            usage, done_reason = chunk.usage, chunk.done_reason
+                    if not tool_calls or not schemas or self.tools is None:
+                        break
+                    state.steps += 1
+                    messages.append(
+                        ChatMessage(
+                            role="assistant", content="".join(step_parts), tool_calls=tool_calls
+                        )
+                    )
+                    for tc in tool_calls:
+                        if state.calls_left <= 0:
+                            messages.append(ToolLoop.skipped_message(tc))
+                            continue
+                        ctx.progress(None, f"Using {tc.name}")
+                        result = await self.tools.execute_call(tc, state, cid, ctx.task_id)
+                        messages.append(ToolLoop.result_message(tc, result))
+                    if state.steps >= MAX_STEPS or state.calls_left <= 0:
+                        messages.append(ToolLoop.limit_message(state))
+                        schemas = []  # the final step answers without tools
+                    if parts and not "".join(parts).endswith("\n"):
+                        parts.append("\n\n")
+                        pending.append("\n\n")
                 if pending:
                     self._emit_delta(cid, aid, pending, parts)
                 content = "".join(parts).strip()
@@ -345,6 +401,8 @@ class ConversationService:
                     "tokens_per_second": round(usage.tokens_per_second, 1) if usage else None,
                     "truncated": done_reason == "length",
                 }
+                if state.actions:
+                    meta["actions"] = state.actions
                 await self.repo.finish_message(
                     aid, content=content, status="complete", model=model,
                     prompt_tokens=usage.prompt_tokens if usage else None,
@@ -385,6 +443,31 @@ class ConversationService:
                     },
                 )
                 await self._publish_completed(cid, aid)
+                raise
+            except Exception as exc:  # a bug: never leave the answer "streaming" forever
+                trace = new_trace_id()
+                log.exception("chat turn crashed", extra={"trace_id": trace})
+                info = ErrorInfo(
+                    code=ErrorCode.INTERNAL,
+                    message=f"Something went wrong while answering ({type(exc).__name__}).",
+                    hint="Details are in the log file.",
+                    trace_id=trace,
+                )
+                await asyncio.shield(
+                    self.repo.finish_message(
+                        aid, content="".join(parts).strip(), status="error", model=model,
+                        metadata={"profile": conv.profile, "error": info.model_dump(mode="json")},
+                    )
+                )  # fmt: skip
+                self.bus.publish(
+                    "chat.error",
+                    {
+                        "conversation_id": cid,
+                        "message_id": aid,
+                        "error": info.model_dump(mode="json"),
+                    },
+                )
+                await asyncio.shield(self._publish_completed(cid, aid))
                 raise
             finally:
                 if self._active.get(cid) == ctx.task_id:

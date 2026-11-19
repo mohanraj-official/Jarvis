@@ -1,0 +1,173 @@
+"""Single-agent tool loop for chat (prompt 06 §8.9; replaced/wrapped by the orchestrator in
+Phase 14).
+
+ConversationService streams each model step; when the model asks for tools, this loop runs
+them through the ToolExecutor (validation, policy, approval, audit; no shortcuts) and returns
+the results for the next step. Limits per turn: 6 model steps and 12 tool calls.
+
+Native tool calling (Ollama ``tools``) is used instead of the ``Decision`` JSON schema of
+docs/11 §4.1: answer = text, tool_calls = tool calls, ask_user = a question in the text. Same
+outcomes, fewer tokens, and the model was trained for it.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from jarvis.agents.router import route
+from jarvis.chat.attachments import wrap_untrusted
+from jarvis.contracts.llm import ChatMessage, ToolFunctionCall
+from jarvis.contracts.tools import ExecutionContext, ToolCall, ToolResult, ToolSpec, TrustLevel
+from jarvis.security.origin import TurnOrigin
+
+PROMPT_FILE = Path(__file__).resolve().parent / "prompts" / "system_tools.md"
+MAX_STEPS = 6
+MAX_CALLS = 12
+RESULT_CHARS = 6000
+ACCESS_WORDS = {"read": "read only", "read_write": "read and change"}
+
+
+def _compact(schema: Any, defs: dict[str, Any] | None = None) -> Any:
+    """JSON schema without titles, defaults and $refs: same meaning, fewer tokens."""
+    defs = (
+        defs if defs is not None else (schema.get("$defs", {}) if isinstance(schema, dict) else {})
+    )
+    if isinstance(schema, dict):
+        if "$ref" in schema:
+            return _compact(defs[schema["$ref"].split("/")[-1]], defs)
+        return {
+            k: _compact(v, defs)
+            for k, v in schema.items()
+            if k not in ("title", "$defs", "additionalProperties", "default")
+        }
+    if isinstance(schema, list):
+        return [_compact(x, defs) for x in schema]
+    return schema
+
+
+def tool_schema(spec: ToolSpec) -> dict[str, Any]:
+    return {
+        "type": "function",
+        "function": {
+            "name": spec.name,
+            "description": spec.description,
+            "parameters": _compact(spec.input_model.model_json_schema()),
+        },
+    }
+
+
+@dataclass
+class TurnState:
+    """Per-turn bookkeeping: trust origin, counts and the actions shown in the chat."""
+
+    user_text: str
+    origin: TurnOrigin = field(default_factory=TurnOrigin)
+    steps: int = 0
+    calls: int = 0
+    actions: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def calls_left(self) -> int:
+        return MAX_CALLS - self.calls
+
+
+class ToolLoop:
+    def __init__(self, executor, registry, security) -> None:
+        self.executor = executor
+        self.registry = registry
+        self.security = security
+
+    # -- what the model is offered --------------------------------------------------------------
+    def select(self, user_text: str) -> list[ToolSpec]:
+        available = {
+            s.name
+            for s in self.registry.specs(llm_visible_only=True)
+            if (rule := self.security.loaded.rule_for(s.name)) is not None
+            and rule[1].default != "deny"
+        }
+        _groups, names = route(user_text, available)
+        return [self.registry.get(n).spec for n in names]
+
+    async def system_note(self) -> ChatMessage:
+        locations = await self.security.workspaces()
+        where = (
+            "; ".join(f"{w.label} = {w.path} ({ACCESS_WORDS[w.access]})" for w in locations)
+            or "none authorised yet (JARVIS will ask)"
+        )
+        text = PROMPT_FILE.read_text(encoding="utf-8").format(locations=where)
+        return ChatMessage(role="system", content=text)
+
+    # -- running calls ----------------------------------------------------------------------------
+    async def execute_call(
+        self, tc: ToolFunctionCall, state: TurnState, cid: str, task_id: str | None
+    ) -> ToolResult:
+        state.calls += 1
+        ctx = ExecutionContext(
+            agent_id="assistant",
+            origin=state.origin.level,
+            conversation_id=cid,
+            task_id=task_id,
+            user_intent=state.user_text[:500],
+            untrusted_sources=list(state.origin.sources),
+        )
+        result = await self.executor.execute(ToolCall(tool=tc.name, args=dict(tc.arguments)), ctx)
+        if result.trust is TrustLevel.UNTRUSTED:
+            state.origin.saw(result, self._source(tc))
+        spec = self.registry.get(tc.name)
+        state.actions.append(
+            {
+                "call_id": result.call_id,
+                "tool": tc.name,
+                "title": spec.spec.title if spec else tc.name,
+                "status": result.status,
+                "decision": result.decision,
+                "error": result.error.message if result.error else None,
+                "undo_id": (result.output or {}).get("undo_id"),
+            }
+        )
+        return result
+
+    @staticmethod
+    def _source(tc: ToolFunctionCall) -> str:
+        a = tc.arguments
+        detail = a.get("path") or a.get("url") or a.get("app") or a.get("template") or ""
+        return f"{tc.name} {detail}".strip()[:300]
+
+    @staticmethod
+    def result_message(tc: ToolFunctionCall, result: ToolResult) -> ChatMessage:
+        if result.status == "ok":
+            body = json.dumps(result.output, ensure_ascii=False, default=str)[:RESULT_CHARS]
+            if result.truncated or len(body) >= RESULT_CHARS:
+                body += " [output shortened]"
+            if result.trust is TrustLevel.UNTRUSTED:
+                body = wrap_untrusted(f"tool:{tc.name}", body, False)
+        else:
+            err = result.error
+            body = json.dumps(
+                {
+                    "status": result.status,
+                    "error": err.message if err else result.status,
+                    "hint": err.hint if err else None,
+                },
+                ensure_ascii=False,
+            )
+        return ChatMessage(role="tool", tool_name=tc.name, content=body)
+
+    @staticmethod
+    def skipped_message(tc: ToolFunctionCall) -> ChatMessage:
+        return ChatMessage(
+            role="tool",
+            tool_name=tc.name,
+            content='{"status": "skipped", "error": "tool call limit reached"}',
+        )
+
+    @staticmethod
+    def limit_message(state: TurnState) -> ChatMessage:
+        return ChatMessage(
+            role="system",
+            content=f"Tool limit reached ({MAX_STEPS} steps / {MAX_CALLS} calls). Answer now with "
+            "what you have and say what is left undone.",
+        )

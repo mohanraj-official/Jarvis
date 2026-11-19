@@ -80,6 +80,14 @@ def to_chat_message(m: MessageRecord) -> ChatMessage:
             content += "\n\n" + wrap_untrusted(att.name, text, att.truncated)
     if m.role == "assistant" and m.status == "cancelled" and content:
         content += "\n\n[answer stopped by the user]"
+    actions = m.metadata.get("actions") if m.role == "assistant" else None
+    if actions:
+        done = "; ".join(
+            f"{a['tool']} → {a['status']}"
+            + (f" (undo id {a['undo_id']})" if a.get("undo_id") else "")
+            for a in actions[:12]
+        )
+        content += f"\n[Actions taken: {done}]"
     return ChatMessage(role=m.role if m.role != "tool" else "assistant", content=content)  # type: ignore[arg-type]
 
 

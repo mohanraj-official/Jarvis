@@ -33,6 +33,10 @@ COMMAND_FIELD_NAMES = {
 class Tool(ABC):
     spec: ClassVar[ToolSpec]
 
+    def extra_risks(self, args: Any) -> frozenset[RiskFlag]:
+        """Risks that depend on the arguments (e.g. opening a program, not a document)."""
+        return frozenset()
+
     async def preview(self, args: Any, ctx: ExecutionContext) -> ActionPreview:
         raise JarvisError.of(ErrorCode.INTERNAL, f"{self.spec.name} has no preview.")
 
@@ -55,12 +59,15 @@ def validate_spec(tool: Tool) -> None:
         raise ValueError(f"{spec.name}: destructive or batch tools must support preview")
     if spec.supports_preview and type(tool).preview is Tool.preview:
         raise ValueError(f"{spec.name}: supports_preview is set but preview() is not implemented")
-    if spec.undoable and type(tool).undo is Tool.undo:
-        raise ValueError(f"{spec.name}: undoable is set but undo() is not implemented")
+    if spec.undoable and "undo_id" not in spec.output_model.model_fields:
+        raise ValueError(f"{spec.name}: undoable tools must return an undo_id (see fs.undo)")
     fields = spec.input_model.model_fields
     for name, f in fields.items():
         if name.lower() in COMMAND_FIELD_NAMES and f.annotation in (str, str | None):
             raise ValueError(f"{spec.name}: field {name!r} would accept a raw command string")
-    for name, _access in spec.path_args:
+    if spec.scope_arg is not None and spec.scope_arg not in fields:
+        raise ValueError(f"{spec.name}: scope_arg {spec.scope_arg!r} is not an input field")
+    for locator, _access in spec.path_args:
+        name = locator.partition(".")[0].removesuffix("[]")
         if name not in fields:
             raise ValueError(f"{spec.name}: path argument {name!r} is not an input field")

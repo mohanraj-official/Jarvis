@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
 from typing import Any, Literal
@@ -72,6 +72,8 @@ class ToolSpec(BaseModel):
     # canonicalises and scope-checks them (PathGuard) and passes the canonical path to the tool.
     path_args: tuple[tuple[str, PathAccess], ...] = ()
     output_trust: TrustLevel = TrustLevel.TRUSTED  # UNTRUSTED if output carries external text
+    # Argument whose value scopes grants ("Always allow launching VS Code" ≠ any app).
+    scope_arg: str | None = None
 
     @field_validator("name")
     @classmethod
@@ -125,6 +127,7 @@ class ExecutionContext:
     call_id: str = ""
     cancel: Any = None  # jarvis.tasks.cancel.CancelToken (contracts may not import tasks)
     progress: Callable[[float | None, str | None], None] = _no_progress
+    pause_point: Callable[[], Awaitable[None]] | None = None  # batches await it between items
 
 
 class ToolCall(BaseModel):
@@ -164,4 +167,7 @@ class ToolCallSummary(BaseModel):
     status: ToolStatus | Literal["running"]
     decision: CallDecision | None = None
     error_code: str | None = None
+    error: str | None = None
     duration_ms: int | None = None
+    conversation_id: str | None = None
+    undo_id: str | None = None

@@ -98,3 +98,17 @@ def test_policy_file_is_never_written_by_code() -> None:
                 assert name not in writers, (
                     f"{path.name}:{node.lineno} writes files near the policy"
                 )
+
+
+def test_shell_execute_is_confined_to_the_apps_module() -> None:
+    """Starting user apps/documents bypasses ProcessSupervisor on purpose (they must outlive
+    JARVIS); only tools/builtin/apps.py may do it, and only for checked targets."""
+    allowed = {
+        SRC / "tools" / "builtin" / "apps.py",
+        SRC / "security" / "elevation" / "client.py",  # runas → UAC prompt (ADR-011)
+    }
+    for path in SRC.rglob("*.py"):
+        if path in allowed:
+            continue
+        text = path.read_text(encoding="utf-8")
+        assert "ShellExecute" not in text, f"{path.relative_to(SRC)} uses ShellExecute"

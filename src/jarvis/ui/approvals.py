@@ -30,6 +30,9 @@ class ApprovalCoordinator(QObject):
     def _on_event(self, ev: Event) -> None:
         if ev.topic == "approval.requested":
             req = ApprovalRequest.model_validate(ev.payload)
+            views = self.ctx.extras.get("chat_views", [])
+            if any(v.shows_inline(req.conversation_id) for v in views):
+                return  # the chat on screen shows it on the action card
             self.queue.append(req)
             if not self.window.isVisible() or self.window.isMinimized():
                 self.notify("JARVIS needs your approval", req.title, "warning")

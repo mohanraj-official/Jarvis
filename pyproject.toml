@@ -1,6 +1,6 @@
 [project]
 name = "jarvis"
-version = "0.5.0"
+version = "0.6.0"
 description = "JARVIS — local-first personal AI operating assistant for Windows"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -15,6 +15,8 @@ dependencies = [
     "httpx>=0.28",
     "pypdf>=5.0",
     "keyring>=25",
+    "pywinauto>=0.6.9",
+    "comtypes>=1.4",
 ]
 
 [project.scripts]
@@ -54,11 +56,12 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S", "PTH", "B011", "E501"]  # test data lines may be long
+"tests/**" = ["S", "PTH", "B011", "E501", "ASYNC220", "ASYNC240"]  # test data lines may be long
 "scripts/**" = ["S", "T20", "E501"]
 # Data tables (stylesheet template, SVG paths) read better unwrapped.
 "src/jarvis/ui/theme/qss.py" = ["E501"]
 "src/jarvis/ui/icons.py" = ["E501"]
+"src/jarvis/agents/router.py" = ["E501"]
 
 [tool.pytest.ini_options]
 minversion = "8.0"
@@ -74,6 +77,7 @@ markers = [
     "integration: real local resources (SQLite, subprocesses)",
     "ui: needs Qt",
     "live_ollama: needs Ollama running and a model",
+    "live_desktop: opens and closes a real app window (skipped when the session is locked)",
     "live_browser: needs Edge via Playwright",
     "live_audio: needs microphone/speakers (opt-in)",
     "live_ffmpeg: needs FFmpeg",

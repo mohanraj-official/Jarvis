@@ -72,7 +72,7 @@ class SlowArgs(StrictModel):
 
 
 class Slow(Tool):
-    spec = ToolSpec(name="sys.sleep", title="Wait", description="test double", input_model=SlowArgs,
+    spec = ToolSpec(name="web.search", title="Wait", description="test double", input_model=SlowArgs,
                     output_model=DelOut, level=PermissionLevel.READ, timeout_s=0.3)  # fmt: skip
 
     async def run(self, args: SlowArgs, ctx: ExecutionContext) -> DelOut:
@@ -246,7 +246,7 @@ async def test_validation_timeout_unknown_and_output_truncation(env) -> None:
     assert wrong_type.error.code is ErrorCode.VALIDATION  # strict: no coercion
     unknown = await run(env, "nope.tool")
     assert unknown.error.code is ErrorCode.VALIDATION
-    slow = await run(env, "sys.sleep", seconds=2.0)
+    slow = await run(env, "web.search", seconds=2.0)
     assert slow.status == "timeout" and slow.error.code is ErrorCode.TIMEOUT
     big = env.home / "Docs" / "big.txt"
     big.write_text("x" * 9000, encoding="utf-8")

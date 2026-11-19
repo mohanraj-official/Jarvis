@@ -98,6 +98,7 @@ QFrame#Composer {{ background: {p.bg_input}; border: 1px solid {p.border_strong}
 QFrame#Composer[disabled="true"] {{ border-color: {p.border_subtle}; background: {p.bg_surface}; }}
 QTextBrowser#ChatMarkdown {{ background: transparent; border: none; padding: 0px; }}
 QFrame#UserBubble {{ background: {p.accent_soft}; border-radius: {rcard}px; }}
+QFrame#ActionCard {{ background: {p.bg_input}; border: 1px solid {p.border_subtle}; border-radius: {rc}px; }}
 QFrame#ConversationList {{ background: {p.bg_surface}; border-right: 1px solid {p.border_subtle}; }}
 QFrame#DetailDrawer {{ background: {p.bg_surface}; border-left: 1px solid {p.border_subtle}; }}
 

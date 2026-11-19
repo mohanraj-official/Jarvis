@@ -279,3 +279,109 @@ class FsReadText(Tool):
         return ReadResult(
             path=str(p), text=text[: args.max_chars], encoding=enc, size=size, truncated=truncated
         )
+
+
+# -- fs.search -------------------------------------------------------------------------------
+class SearchArgs(StrictModel):
+    path: str = Field(description="Folder to search in (full path)")
+    pattern: str = Field(default="*", max_length=100, description="Name filter, e.g. *.pdf")
+    contains: str | None = Field(
+        default=None, max_length=200, description="Text the file must contain"
+    )
+    max_depth: int = Field(default=6, ge=0, le=20)
+    max_results: int = Field(default=100, ge=1, le=500)
+
+
+class Hit(BaseModel):
+    path: str
+    kind: Kind
+    size: int | None = None
+    modified: datetime | None = None
+
+
+class SearchResult(BaseModel):
+    root: str
+    hits: list[Hit]
+    scanned: int
+    truncated: bool
+
+
+class FsSearch(Tool):
+    spec = ToolSpec(
+        name="fs.search",
+        title="Search for files",
+        description="Find files/folders by name pattern (and optionally text inside small text "
+        "files) under one folder. Does not follow links; max 500 results.",
+        input_model=SearchArgs,
+        output_model=SearchResult,
+        level=PermissionLevel.READ,
+        timeout_s=60,
+        path_args=(("path", "read"),),
+    )
+
+    CONTENT_LIMIT = 2_000_000  # only look inside text files up to 2 MB
+
+    def __init__(self, limits: Limits, is_sensitive=None) -> None:
+        self.limits = limits
+        self.is_sensitive = is_sensitive or (lambda _p: None)
+
+    async def run(self, args: SearchArgs, ctx: ExecutionContext) -> SearchResult:
+        return await asyncio.to_thread(self._search, args, ctx)
+
+    def _matches_text(self, p: Path, needle: str) -> bool:
+        try:
+            if p.stat().st_size > self.CONTENT_LIMIT:
+                return False
+            text, _ = decode_text(p.read_bytes())
+        except (OSError, JarvisError):
+            return False
+        return needle.lower() in text.lower()
+
+    def _search(self, args: SearchArgs, ctx: ExecutionContext) -> SearchResult:
+        root = Path(args.path)
+        if not root.is_dir():
+            raise (
+                _not_found(args.path)
+                if not root.exists()
+                else JarvisError.of(ErrorCode.VALIDATION, f"{args.path} is a file, not a folder.")
+            )
+        hits: list[Hit] = []
+        scanned = 0
+        stack = [(root, 0)]
+        pattern = args.pattern.lower()
+        while stack:
+            folder, depth = stack.pop()
+            try:
+                entries = list(os.scandir(folder))
+            except OSError:
+                continue
+            for de in entries:
+                if ctx.cancel is not None and ctx.cancel.cancelled:
+                    raise JarvisError.of(ErrorCode.CANCELLED, "Cancelled.")
+                scanned += 1
+                p = Path(de.path)
+                if self.is_sensitive(p):
+                    continue
+                link = de.is_symlink() or de.is_junction()
+                try:
+                    st = de.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                kind = _kind(st, link)
+                if kind == "folder" and depth < args.max_depth:
+                    stack.append((p, depth + 1))  # never descends into links/junctions
+                if not fnmatch.fnmatch(de.name.lower(), pattern):
+                    continue
+                if args.contains and (kind != "file" or not self._matches_text(p, args.contains)):
+                    continue
+                hits.append(
+                    Hit(
+                        path=str(p),
+                        kind=kind,
+                        size=st.st_size if kind == "file" else None,
+                        modified=_ts(st.st_mtime),
+                    )
+                )
+                if len(hits) >= args.max_results:
+                    return SearchResult(root=str(root), hits=hits, scanned=scanned, truncated=True)
+        return SearchResult(root=str(root), hits=hits, scanned=scanned, truncated=False)

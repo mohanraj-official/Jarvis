@@ -1,0 +1,70 @@
+"""Tool router: which tools a chat turn may use (ADR-027).
+
+Sending every tool definition with every request costs ~3 000 prompt tokens (measured, 29
+tools): about a minute of prompt reading on this CPU and three quarters of the 4 096-token
+context. Instead the user's words select small groups of related tools (typically 4–11). A
+turn that matches no group is plain chat with no tools, so ordinary questions stay as fast as
+before. The model still decides whether and how to use the tools it is offered.
+
+Deliberately simple and deterministic (no model call): it can be tested, and a miss only
+means the user is asked to rephrase, never that something runs.
+"""
+
+from __future__ import annotations
+
+import re
+
+GROUPS: dict[str, tuple[str, list[str]]] = {
+    "files": (
+        r"\b(files?|folders?|directory|downloads?|documents?|desktop|pictures|pdfs?|txt|"
+        r"rename|move|copy|delete|remove|organi[sz]e|sort|tidy|clean ?up|search|find|read|"
+        r"undo|recycle|trash|zip|extension)\b",
+        ["fs.organize", "fs.list", "fs.stat", "fs.search", "fs.read_text", "fs.move", "fs.copy",
+         "fs.rename", "fs.delete", "fs.undo"],
+    ),
+    # Offered only when asked for: a small model otherwise "prepares" folders before fs.move
+    # (which creates them itself), costing an approval and ~20 s per extra step (measured).
+    "create": (
+        r"\b(create|make|new) (a |an |the )?(new )?(folder|directory|file|note|document)|"
+        r"\b(write|save|append)\b|\bnote down\b",
+        ["fs.create_dir", "fs.write_text"],
+    ),
+    "permanent": (r"\bpermanent(ly)?\b|\bshift.?delete\b|\bbypass(ing)? the recycle", ["fs.delete_permanent"]),
+    "apps": (
+        r"\b(open|launch|start|close|quit|exit|apps?|application|programs?|chrome|edge|"
+        r"firefox|vs ?code|visual studio|notepad|calculator|terminal|explorer|browser|"
+        r"website|web ?page|url|https?|focus|switch to|bring)\b",
+        ["apps.list", "apps.launch", "apps.focus", "apps.close", "sys.open_path", "sys.open_url"],
+    ),
+    # A system word AND a sign the question is about THIS machine ("What is a CPU?" is chat).
+    "system": (
+        r"^(?=.*\b(disk|space|storage|ram|memory|cpu|processor|battery|process(es)?|running|slow|"
+        r"laptop|computer|pc|system|network|wi-?fi|internet|uptime|kill|task manager|hogging)\b)"
+        r"(?=.*\b(my|mine|i'?m|am i|i am|is it|usage|using|used|free|left|how much|how many|check|"
+        r"status|currently|right now|this (pc|laptop|computer)|kill|hogging)\b)",
+        ["sys.info", "procs.list", "procs.kill"],
+    ),
+    "commands": (
+        r"\b(git|commit|repo(sitory)?|branch|python|pytest|tests?|version|winget|package)\b",
+        ["cmd.run_template"],
+    ),
+    # "type" alone matched "by file type" and added ~1 000 prompt tokens (measured): only
+    # phrases about typing *into* something, clicking or buttons select window control.
+    "ui": (r"\b(click|type (it |this |that |text |\S+ )?in(to)?\b|button|press|text ?box|field)", ["uia.list_windows", "uia.inspect", "uia.click", "uia.type_text"]),
+    "install": (
+        r"\b(install|uninstall|setup|service|spooler)\b",
+        ["cmd.run_template", "elevated.winget_install", "elevated.winget_uninstall", "elevated.service_control"],
+    ),
+}  # fmt: skip
+_COMPILED = {name: (re.compile(rx, re.I), tools) for name, (rx, tools) in GROUPS.items()}
+MAX_TOOLS = 16
+
+
+def route(text: str, available: set[str]) -> tuple[list[str], list[str]]:
+    """Returns (groups matched, tool names offered), limited to ``available`` tools."""
+    groups, names = [], []
+    for name, (rx, tools) in _COMPILED.items():
+        if rx.search(text):
+            groups.append(name)
+            names += [t for t in tools if t in available and t not in names]
+    return groups, names[:MAX_TOOLS]

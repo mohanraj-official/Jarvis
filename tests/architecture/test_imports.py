@@ -24,7 +24,11 @@ FORBIDDEN: dict[str, set[str]] = {
 }  # fmt: skip
 
 # The only module allowed to create processes (docs/14 §8).
-SUBPROCESS_ALLOWED = {SRC / "core" / "procs.py"}
+SUBPROCESS_ALLOWED = {
+    SRC / "core" / "procs.py",
+    # The UAC helper is its own short-lived program (ADR-011), not part of the running app.
+    SRC / "security" / "elevation" / "helper" / "__main__.py",
+}
 
 
 def _py_files() -> list[Path]:

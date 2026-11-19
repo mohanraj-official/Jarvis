@@ -297,3 +297,22 @@ async def test_interrupted_stream_marked_cancelled_on_start(env, db) -> None:
     msg = (await env.chat.messages(conv.id))[-1]
     assert msg.status == "cancelled"
     fresh.close()
+
+
+async def test_unexpected_crash_marks_answer_failed_not_streaming(env) -> None:
+    """A bug inside a turn must never leave an answer 'streaming' forever."""
+
+    def boom(_req):
+        raise RuntimeError("bug in a provider")
+
+    env.fake.responder = boom
+    conv = await env.chat.create()
+    await env.chat.send(conv.id, "hello")
+    for _ in range(200):
+        if not env.chat.is_busy(conv.id):
+            break
+        await asyncio.sleep(0.01)
+    last = (await env.chat.messages(conv.id))[-1]
+    assert last.status == "error" and last.metadata["error"]["code"] == "E_INTERNAL"
+    assert last.metadata["error"]["trace_id"]
+    assert any(e.topic == "chat.error" for e in env.events)

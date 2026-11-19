@@ -75,6 +75,8 @@ class TokenDelta(BaseModel):
 class PromptView(BaseModel):
     """Exactly what was sent to the model for the last turn (FR-CHT-007 transparency)."""
 
+    tools: list[str] = []  # tools offered in this turn (empty = plain chat)
+
     conversation_id: str
     model: str | None
     messages: list[dict[str, Any]]

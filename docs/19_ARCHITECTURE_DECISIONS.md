@@ -164,3 +164,21 @@ The core loop thread is now a daemon thread and aiosqlite's worker thread is mar
 **Consequences:**
 - Every tool call is visible in Tasks and Activity, and is audited, even when it's denied before running.
 - One place (`tools/executor.py`) calls `Tool.run`; a static test enforces this.
+
+### ADR-027 Tool use in chat: router, native tool calls, high-level tools (Phase 6, 2026-11-19)
+**Context:** Prompt 06 asked for a single-agent loop using the `Decision` JSON schema. Measured on this laptop:
+- the definitions of all 29 tools cost ~3 000 prompt tokens: about a minute of prompt reading when not cached, and three quarters of the 4 096-token context;
+- qwen3:4b-instruct took detours with generic tools (creating folders before a move, stopping after listing);
+- "by file type" pulled in the window-control tools because of the word "type" (+1 000 tokens).
+
+**Decision:**
+1. **Router.** A deterministic keyword router (`agents/router.py`) offers only relevant groups: files, create, apps, system (needs a "this machine" cue), commands, window control (needs "type into", "click" or "button"), install, and permanent delete (only when asked). Plain chat gets no tools.
+2. **Native tool calling.** Ollama `tools` replace the `Decision` schema: an answer is text, tool calls are tool calls, and asking the user is a question in the text.
+3. **High-level tools.** These are added where a small model struggles. `fs.organize` sorts a folder by type in one call; it's still previewed, approved, journaled and undoable.
+4. **Explicit outputs.** Tool outputs carry the figures the model needs (`memory_used_gb`), because the model reported free memory as used.
+5. **Limits.** 6 steps and 12 tool calls per turn; the final step answers without tools.
+
+**Consequences:**
+- Measured with the real model: organising a folder in one approved call (25–57 s); a disk/RAM answer with correct figures (22–40 s); plain chat 3–6 s.
+- Requests outside the router's vocabulary get no tools, so the model says it can't do that and the user rephrases. Nothing runs by accident.
+

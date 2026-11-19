@@ -32,6 +32,7 @@ from jarvis.contracts.tasks import TaskSpec
 from jarvis.contracts.tools import (
     CallDecision,
     ExecutionContext,
+    PermissionLevel,
     ToolCall,
     ToolCallSummary,
     ToolResult,
@@ -49,6 +50,7 @@ from jarvis.security.audit import AuditLog
 from jarvis.security.paths_guard import PathCheck, PathGuard
 from jarvis.security.permissions import PermissionManager
 from jarvis.tasks.manager import TaskManager
+from jarvis.tools import paths as tool_paths
 from jarvis.tools.base import Tool
 from jarvis.tools.limits import Limits, truncate_output
 from jarvis.tools.registry import ToolRegistry
@@ -75,6 +77,8 @@ class ToolExecutor:
         bus: EventBus,
         capabilities: CapabilityRegistry,
         limits: Limits,
+        *,
+        running_elevated: bool = False,
     ) -> None:
         self.registry = registry
         self.permissions = permissions
@@ -87,6 +91,7 @@ class ToolExecutor:
         self.bus = bus
         self.capabilities = capabilities
         self.limits = limits
+        self.running_elevated = running_elevated
 
     # ------------------------------------------------------------------------------------
     async def execute(self, call: ToolCall, ctx: ExecutionContext | None = None) -> ToolResult:
@@ -126,19 +131,29 @@ class ToolExecutor:
                     raise JarvisError(
                         _error(ErrorCode.UNAVAILABLE, f"{spec.title} is unavailable: {detail}")
                     )
+            if self.running_elevated and spec.level >= PermissionLevel.NORMAL:
+                raise JarvisError(_error(
+                    ErrorCode.POLICY_VIOLATION,
+                    "JARVIS is running as administrator, so it refuses to change anything.",
+                    "Close JARVIS and start it normally (not with “Run as administrator”).",
+                ))  # fmt: skip
             args = self._validate(spec, call.args)
-            checks = [
-                self.guard.check(getattr(args, name), access) for name, access in spec.path_args
-            ]
-            policy = self.permissions.decide(spec, ctx, checks)
+            located = tool_paths.locate(spec, args)
+            checks = [self.guard.check(loc.raw, loc.access) for loc in located]
+            extra = tool.extra_risks(args)
+            if extra:
+                spec = spec.model_copy(update={"risks": spec.risks | extra})
+            target = str(getattr(args, spec.scope_arg)) if spec.scope_arg else None
+            policy = self.permissions.decide(spec, ctx, checks, target)
             if policy.effect is Effect.DENY:
                 decision = "denied_policy"
                 code = ErrorCode(policy.deny_code or ErrorCode.PERMISSION_DENIED)
                 raise JarvisError(_error(code, " ".join(policy.reasons), self._deny_hint(checks)))
             if policy.effect is Effect.ASK:
                 decision = await self._ask(
-                    tool, spec, call, ctx, args, checks, policy.allowed_decisions, policy.reasons
-                )
+                    tool, spec, call, ctx, args, checks, policy.allowed_decisions, policy.reasons,
+                    target,
+                )  # fmt: skip
             else:
                 decision = "auto_allowed"
             args = self._with_canonical_paths(spec, args, checks)
@@ -193,10 +208,8 @@ class ToolExecutor:
     ) -> BaseModel:
         if not spec.path_args:
             return args
-        updates = {
-            name: str(c.path) for (name, _), c in zip(spec.path_args, checks, strict=True) if c.path
-        }
-        return args.model_copy(update=updates)
+        located = tool_paths.locate(spec, args)
+        return tool_paths.replace(args, located, [str(c.path) if c.path else None for c in checks])
 
     @staticmethod
     def _deny_hint(checks: list[PathCheck]) -> str | None:
@@ -214,6 +227,7 @@ class ToolExecutor:
         checks: list[PathCheck],
         allowed: list,
         reasons: list[str],
+        target: str | None = None,
     ) -> CallDecision:
         preview = None
         if spec.supports_preview:
@@ -236,6 +250,7 @@ class ToolExecutor:
             },
             preview=preview,
             untrusted_sources=list(ctx.untrusted_sources),
+            conversation_id=ctx.conversation_id,
             allowed_decisions=allowed,
             default_decision="deny",
             requested_at=utc_now(),
@@ -247,7 +262,7 @@ class ToolExecutor:
         d = await self.approvals.request(req)
         if d.decision in ("allow_session", "allow_always"):
             grant = self.permissions.make_grant(
-                spec, checks, persistent=d.decision == "allow_always"
+                spec, checks, persistent=d.decision == "allow_always", target=target
             )
             if grant.persistent:
                 await self.grants.add(grant)
@@ -281,6 +296,7 @@ class ToolExecutor:
             if task_ctx is not None:
                 ctx.cancel = task_ctx.cancel
                 ctx.progress = task_ctx.progress
+                ctx.pause_point = task_ctx.wait_if_paused
             try:
                 async with asyncio.timeout(timeout):
                     out = await tool.run(args, ctx)  # the only call site of Tool.run (NFR-SEC-002)
@@ -301,6 +317,7 @@ class ToolExecutor:
 
         handle = await self.tasks.submit(
             TaskSpec(
+                pausable=spec.batch,
                 kind=f"tool.{spec.name}",
                 title=spec.title,
                 resource_class=spec.resource_class,
@@ -419,6 +436,9 @@ class ToolExecutor:
                 status=status,  # type: ignore[arg-type]
                 decision=result.decision if result else None,
                 error_code=result.error.code.value if result and result.error else None,
+                error=result.error.message if result and result.error else None,
                 duration_ms=result.duration_ms if result else None,
+                conversation_id=ctx.conversation_id,
+                undo_id=(result.output or {}).get("undo_id") if result else None,
             ),
         )

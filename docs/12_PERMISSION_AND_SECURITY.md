@@ -139,3 +139,23 @@ Tray item *Stop everything* and hotkey `Ctrl+Alt+Shift+J`: cancels all tasks, cl
 - **First run:** a dialog offers the personal folders (read only) and the JARVIS project folder (read and change), pre-ticked only if they exist. *Skip* authorises nothing.
 - **Approval dialog:** Deny has the default focus; Esc or closing the window means deny; Enter never approves a destructive action. It opens without taking focus from the app you're typing in, and a tray notification appears when JARVIS is in the background.
 - **Not yet:** the elevated helper (Phase 6), the app and domain lists (Phases 6–7), emergency stop (Phase 16; `ApprovalService.deny_all()` and `clear_session_grants()` are ready for it).
+
+## 12. Implementation notes (Phase 6, 2026-11-19)
+- **Command templates** (`config/command_templates.toml`):
+  - Shipped: `git_status`, `git_log` (count 1–200), `git_diff_stat`, `python_version`, `pytest` (optional path), `winget_search` (anchored text pattern).
+  - `exe` must be a bare program name resolved on PATH or from known externals, never a path.
+  - Each parameter becomes one whole argument. Text never contains shell metacharacters (`& | ; $` backtick `< > " ' % ^`) or line breaks, and may not start with `-`.
+  - Run through ProcessSupervisor (no shell, no window, timeout, output cap) in an authorised folder (read-and-change if the template writes).
+  - Approved per template ("Always allow" covers that template only). An invalid file means no templates, and the error is logged.
+- **Grants scoped to a target** (`ToolSpec.scope_arg`): apps (`apps.launch`, by app name), processes (`apps.close`), templates (`cmd.run_template`) and window control (`uia.*`, by process name). The "Always allow" grants are the app allowlist of §3, visible and revocable on the Permissions page.
+- **Opening things:** `sys.open_path` treats programs and scripts (`.exe .bat .cmd .ps1 .vbs .js .msi .lnk .scr .hta .reg …`) as irreversible, so they're asked every time with no grants. `sys.open_url` accepts only `http(s)` with a host.
+- **Starting apps:** apps and documents start with `ShellExecuteW`, deliberately outside ProcessSupervisor, because the user's apps must outlive JARVIS. A static test confines `ShellExecute` to `tools/builtin/apps.py` and the elevation client.
+- **Elevated helper (as built):**
+  - Request `{op,args,nonce,issued_at}` with HMAC-SHA256; a per-session key in a folder whose DACL allows only the current user (protected, no inheritance); the helper checks freshness < 120 s, nonce single use, the compiled-in allowlist and the arguments; results are signed and verified.
+  - The helper is started with `ShellExecuteExW(runas)`, so there's a UAC prompt every time; declining gives `E_USER_REJECTED`.
+  - winget runs from its fixed location (`%LOCALAPPDATA%\Microsoft\WindowsApps\winget.exe`), never via a PATH search.
+  - Installs pass `--accept-package-agreements --accept-source-agreements` only because the approval preview says that approving accepts them.
+  - **Threat note:** the key protects against other users, lower-integrity processes and tampering between write and read, but not against malware already running as the same user. Until Phase 18 installs JARVIS in a protected folder, the helper's own code is in the user-writable project folder; every elevated operation still needs the user's UAC approval.
+- **JARVIS elevated:** if JARVIS itself runs as administrator, the executor refuses all level ≥ 2 tools (`E_POLICY_VIOLATION`) and reading still works.
+- **Untrusted content in chat:** after any tool returns untrusted output (`fs.read_text`, `uia.*`, `cmd.run_template`), later calls in the same turn are UNTRUSTED. Level ≥ 2 is then always asked, with no grant shortcuts and the source named, and level 3 is denied.
+

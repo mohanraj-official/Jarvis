@@ -24,6 +24,7 @@ class ApprovalRequest(BaseModel):
     args_summary: dict[str, str] = {}
     preview: ActionPreview | None = None
     untrusted_sources: list[str] = []
+    conversation_id: str | None = None  # shown inline in that chat when it is on screen
     allowed_decisions: list[DecisionKind]
     default_decision: DecisionKind = "deny"  # what Enter/Esc map to (never allow when destructive)
     requested_at: datetime

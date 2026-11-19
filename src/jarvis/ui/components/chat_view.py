@@ -23,9 +23,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from jarvis.contracts.approvals import ApprovalRequest
 from jarvis.contracts.chat import MessageRecord
 from jarvis.contracts.events import Event
+from jarvis.contracts.tools import ExecutionContext, ToolCall
 from jarvis.core.capabilities import Capability
+from jarvis.ui.components.action_card import ActionCard
 from jarvis.ui.components.basic import Button, Label
 from jarvis.ui.components.composer import Composer
 from jarvis.ui.components.feedback import Banner, Spinner, StatusPill
@@ -45,6 +48,8 @@ def code_blocks(markdown: str) -> list[str]:
 
 class MessageWidget(QFrame):
     regenerate_clicked = Signal()
+    approval_decided = Signal(str, str)  # approval id, decision
+    undo_requested = Signal(str)  # undo id
     edit_clicked = Signal(str)
     open_models = Signal()
 
@@ -110,6 +115,15 @@ class MessageWidget(QFrame):
         tl.addWidget(self.thinking_label)
         tl.addStretch(1)
         lay.addWidget(self.thinking)
+        self.actions_box = QVBoxLayout()
+        self.actions_box.setSpacing(t.SPACE_1)
+        lay.addLayout(self.actions_box)
+        self.action_cards: dict[str, ActionCard] = {}
+        for act in record.metadata.get("actions", []):
+            card = self.action_card(act["call_id"], act.get("title", act["tool"]), act["tool"])
+            card.set_status(
+                act["status"], act.get("decision"), act.get("error"), act.get("undo_id")
+            )
         self.body = MarkdownView(auto_height=True)
         self.body.setAccessibleName("JARVIS answer")
         lay.addWidget(self.body)
@@ -136,6 +150,16 @@ class MessageWidget(QFrame):
         lay.addLayout(foot)
         lay.addWidget(self.meta)
         self.update_record(record)
+
+    def action_card(self, call_id: str, title: str, tool: str) -> ActionCard:
+        card = self.action_cards.get(call_id)
+        if card is None:
+            card = ActionCard(call_id, title, tool)
+            card.decided.connect(self.approval_decided)
+            card.undo_requested.connect(self.undo_requested)
+            self.action_cards[call_id] = card
+            self.actions_box.addWidget(card)
+        return card
 
     # -- assistant updates ----------------------------------------------------------------
     def append(self, delta: str) -> None:
@@ -262,6 +286,7 @@ class ConversationView(QWidget):
         self.ctx = ctx
         self.compact = compact
         self.conversation_id: str | None = None
+        ctx.extras.setdefault("chat_views", []).append(self)  # approvals shown inline
         self.widgets: dict[str, MessageWidget] = {}
         self.order: list[str] = []
         self._streaming_id: str | None = None
@@ -385,6 +410,8 @@ class ConversationView(QWidget):
             return w
         w = MessageWidget(record, compact=self.compact)
         w.regenerate_clicked.connect(self.regenerate)
+        w.approval_decided.connect(self._answer_approval)
+        w.undo_requested.connect(self._undo)
         w.edit_clicked.connect(self._edit)
         w.open_models.connect(lambda: self.ctx.signals.navigate.emit("models"))
         self.widgets[record.id] = w
@@ -409,6 +436,9 @@ class ConversationView(QWidget):
     # -- events -------------------------------------------------------------------------------
     def _on_event(self, ev: Event) -> None:
         p: dict[str, Any] = ev.payload
+        if ev.topic.startswith(("tool.", "approval.")):
+            self._on_action_event(ev.topic, p)
+            return
         if ev.topic == "capability.changed" and p.get("id") == "chat":
             self._apply_capability(Capability.model_validate(p))
             return
@@ -435,6 +465,61 @@ class ConversationView(QWidget):
                 self._streaming_id = None
                 self.composer.set_streaming(False)
             self._mark_last()
+
+    # -- actions (tools) ----------------------------------------------------------------------
+    def shows_inline(self, conversation_id: str | None) -> bool:
+        """Whether this view is on screen showing that conversation (approvals go inline)."""
+        win = self.window()
+        return (
+            conversation_id is not None
+            and conversation_id == self.conversation_id
+            and self.isVisible()
+            and not win.isMinimized()
+        )
+
+    def _streaming_widget(self) -> MessageWidget | None:
+        return self.widgets.get(self._streaming_id) if self._streaming_id else None
+
+    def _on_action_event(self, topic: str, p: dict[str, Any]) -> None:
+        if topic == "approval.resolved":
+            for w in self.widgets.values():
+                for card in getattr(w, "action_cards", {}).values():
+                    if card.approval_id == p.get("id"):
+                        card.clear_approval()
+            return
+        if p.get("conversation_id") != self.conversation_id or self.conversation_id is None:
+            return
+        w = self._streaming_widget()
+        if w is None or not hasattr(w, "action_card"):
+            return
+        if topic == "tool.started":
+            w.action_card(p["call_id"], p.get("title", p["tool"]), p["tool"])
+        elif topic == "tool.completed":
+            card = w.action_card(p["call_id"], p.get("title", p["tool"]), p["tool"])
+            card.set_status(p["status"], p.get("decision"), p.get("error"), p.get("undo_id"))
+        elif topic == "approval.requested" and self.shows_inline(p.get("conversation_id")):
+            req = ApprovalRequest.model_validate(p)
+            w.action_card(req.call_id, req.title, req.tool).show_approval(req)
+
+    def _answer_approval(self, approval_id: str, decision: str) -> None:
+        self.ctx.bridge.call(self.ctx.services.security.answer(approval_id, decision))
+
+    def _undo(self, undo_id: str) -> None:
+        call = ToolCall(tool="fs.undo", args={"undo_id": undo_id})
+        ctx = ExecutionContext(agent_id="user", user_intent="Undo from the chat")
+
+        def done(result) -> None:
+            if result.status == "ok":
+                out = result.output or {}
+                msg = f"{out.get('reverted', 0)} item(s) put back"
+                if out.get("skipped"):
+                    msg += f", {len(out['skipped'])} skipped"
+                self.ctx.toast("Undone", msg, "success")
+            else:
+                err = result.error.message if result.error else result.status
+                self.ctx.toast("Could not undo", err, "warning")
+
+        self.ctx.bridge.call(self.ctx.services.executor.execute(call, ctx), done)
 
     def _apply_capability(self, cap: Capability | None) -> None:
         usable = cap is not None and cap.usable

@@ -184,6 +184,31 @@ class PathGuard:
 Tools (name · level · risk): `fs.list` L1 · `fs.read_text` L1 · `fs.search` L1 · `fs.stat` L1 · `fs.write_text` L2 · `fs.create_dir` L2 · `fs.copy` L2 · `fs.move` L2 (undo) · `fs.rename` L2 (undo) · `fs.delete` L2 destructive (recycle bin) · `fs.delete_permanent` L2 destructive+irreversible · `apps.list` L1 · `apps.launch` L2 · `apps.focus` L2 · `apps.close` L2 · `procs.list` L1 · `procs.kill` L2 destructive · `sys.info` L1 · `sys.open_path` L2 · `sys.open_url` L2 network · `cmd.run_template` L2 · `uia.list_windows` L1 · `uia.inspect` L1 · `uia.click` L2 · `uia.type_text` L2 · `elevated.winget_install` L3 · `elevated.winget_uninstall` L3 destructive · `elevated.service_control` L3.
 **Covers:** FR-SYS-001…012, FR-SEC-011.
 
+**As implemented (Phase 6):**
+- **Tools (31; level · risk):**
+  - **Files:** `fs.list/stat/search/read_text` L1 · `fs.write_text` L2 (no silent overwrite; the old version goes to the Recycle Bin) · `fs.create_dir` L2 · `fs.copy`/`fs.move` L2 batch, undoable · `fs.organize` L2 batch, undoable (new: sorts a folder by file type in one call) · `fs.rename` L2 undoable · `fs.delete` L2 destructive (Recycle Bin via `SHFileOperationW`+`FOF_ALLOWUNDO`) · `fs.delete_permanent` L2 destructive+irreversible · `fs.undo` L2 (new: reverses a journal).
+  - **Apps and processes:** `apps.list` L1 · `apps.launch` L2, granted per app · `apps.focus` L2 · `apps.close` L2 (WM_CLOSE, never forced), granted per process · `procs.list` L1 · `procs.kill` L2 destructive (refuses Windows, other-user and JARVIS processes; `expected_name` must match).
+  - **System:** `sys.info` L1 (includes network, and explicit "used" figures) · `sys.open_path` L2 (programs and scripts are irreversible, so asked every time) · `sys.open_url` L2 network (http/https only).
+  - **Commands:** `cmd.run_template` L2, granted per template.
+  - **Window control:** `uia.list_windows`/`uia.inspect` L1 (output untrusted) · `uia.click`/`uia.type_text` L2, granted per app; elevated target windows refused.
+  - **Elevated:** `elevated.winget_install` L3 · `elevated.winget_uninstall` L3 destructive · `elevated.service_control` L3 (Spooler, WSearch).
+- **Modules:**
+  - Tools: `tools/builtin/{fs_read,fs_write,apps,cmd_templates,uia,elevated,winshell}.py`, `tools/undo.py` (migration `0005_undo`), `tools/paths.py` (path arguments inside lists).
+  - Elevation: `security/elevation/{protocol,client}.py` and `helper/__main__.py`.
+  - Chat tool use: `agents/{router,single_loop}.py`, `agents/prompts/system_tools.md`.
+- **Executor additions:**
+  - `ToolSpec.scope_arg`: grants scoped to one app, process or template.
+  - `Tool.extra_risks(args)`: risk that depends on the arguments.
+  - `ExecutionContext.pause_point`: batches can pause.
+  - Refuses level ≥ 2 when JARVIS itself runs as administrator.
+- **Chat:**
+  - Tools are offered per request by the router (ADR-027).
+  - The model calls them natively (Ollama `tools`); every call goes through the executor.
+  - Action cards in the answer, with inline approval when that chat is on screen and Undo for reversible changes.
+  - Actions are stored in the answer's metadata and summarised in later turns.
+  - Limits: 6 steps and 12 tool calls per turn.
+- **Not built:** FR-SYS-010 (volume, brightness, theme, power plan; P2).
+
 ---
 
 ## M07 Browser automation (`integrations/browser.py`, `tools/builtin/web.py`) — Phase 7

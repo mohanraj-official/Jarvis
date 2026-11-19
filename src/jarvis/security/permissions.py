@@ -50,10 +50,15 @@ def _deny(reason: str, code: str = "E_PERMISSION_DENIED") -> PolicyDecision:
     return PolicyDecision(effect=Effect.DENY, reasons=[reason], deny_code=code)  # type: ignore[arg-type]
 
 
-def grant_matches(grant: Grant, tool: str, checks: list[PathCheck], now: datetime) -> bool:
+def grant_matches(
+    grant: Grant, tool: str, checks: list[PathCheck], now: datetime, target: str | None = None
+) -> bool:
     if grant.expires_at is not None and grant.expires_at <= now:
         return False
     if not fnmatch.fnmatchcase(tool, grant.tool_pattern):
+        return False
+    scoped_target = grant.scope.get("target")
+    if scoped_target is not None and (target or "").casefold() != scoped_target.casefold():
         return False
     root = grant.scope.get("path_prefix")
     if root:
@@ -74,6 +79,7 @@ def decide(
     checks: list[PathCheck],
     grants: Iterable[Grant],
     now: datetime | None = None,
+    target: str | None = None,
 ) -> PolicyDecision:
     now = now or utc_now()
     policy = loaded.policy
@@ -114,7 +120,7 @@ def decide(
             outside = True
             reasons.append(c.reason)
 
-    active = [g for g in grants if grant_matches(g, spec.name, checks, now)]
+    active = [g for g in grants if grant_matches(g, spec.name, checks, now, target)]
     deny_grant = next((g for g in active if g.effect == "deny"), None)
     if deny_grant is not None:
         return PolicyDecision(
@@ -186,12 +192,25 @@ class PermissionManager:
         return [*self._persistent.values(), *self._session.values()]
 
     def decide(
-        self, spec: ToolSpec, ctx: ExecutionContext, checks: list[PathCheck]
+        self,
+        spec: ToolSpec,
+        ctx: ExecutionContext,
+        checks: list[PathCheck],
+        target: str | None = None,
     ) -> PolicyDecision:
-        return decide(spec, ctx, self.loaded, checks, self.grants())
+        return decide(spec, ctx, self.loaded, checks, self.grants(), target=target)
 
-    def make_grant(self, spec: ToolSpec, checks: list[PathCheck], *, persistent: bool) -> Grant:
-        scope = {}
+    def make_grant(
+        self,
+        spec: ToolSpec,
+        checks: list[PathCheck],
+        *,
+        persistent: bool,
+        target: str | None = None,
+    ) -> Grant:
+        scope: dict[str, str] = {}
+        if spec.scope_arg is not None and target:
+            scope["target"] = target
         roots = {str(c.workspace.path) for c in checks if c.workspace is not None}
         if len(roots) == 1:
             scope["path_prefix"] = roots.pop()

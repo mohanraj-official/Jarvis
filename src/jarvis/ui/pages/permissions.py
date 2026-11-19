@@ -190,7 +190,11 @@ class PermissionsPage(PageBase):
             self.grants.insertRow(r)
             verb = "Block" if g.effect == "deny" else "Allow"
             self.grants.setItem(r, 0, _item(f"{verb} {g.tool_pattern}", g.id))
-            self.grants.setItem(r, 1, _item(g.scope.get("path_prefix", "Anywhere allowed")))
+            self.grants.setItem(
+                r,
+                1,
+                _item(g.scope.get("path_prefix") or g.scope.get("target") or "Anywhere allowed"),
+            )
             self.grants.setItem(r, 2, _item("Always" if g.persistent else "This session"))
             self.grants.setItem(r, 3, _item(g.created_at.astimezone().strftime("%d %b %H:%M")))
         self.revoke_btn.setEnabled(bool(grants))

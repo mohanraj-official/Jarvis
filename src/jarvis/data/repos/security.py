@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sqlite3
 from datetime import datetime
@@ -36,6 +37,23 @@ class ToolCallRepository:
         task_id: str | None,
         conversation_id: str | None,
     ) -> None:
+        # Task rows are written by TaskManager's background queue; one may not be there yet.
+        # A tool call must always be recorded, so retry briefly, then record it unlinked.
+        for attempt in range(3):
+            linked_task = task_id if attempt < 2 else None
+            try:
+                await self._insert(call_id, tool, agent_id, args, level, risks, origin,
+                                   linked_task, conversation_id)  # fmt: skip
+                return
+            except sqlite3.IntegrityError:
+                if attempt == 0:
+                    await asyncio.sleep(0.1)
+        raise RuntimeError("tool call could not be recorded")
+
+    async def _insert(
+        self, call_id: str, tool: str, agent_id: str, args: dict[str, Any], level: int,
+        risks: list[str], origin: str, task_id: str | None, conversation_id: str | None,
+    ) -> None:  # fmt: skip
         await self.db.execute(
             "INSERT INTO tool_calls(id, task_id, conversation_id, agent_id, tool, args_json, level,"
             " risk, origin, status, started_at) VALUES (?,?,?,?,?,?,?,?,?, 'running', ?)",

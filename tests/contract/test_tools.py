@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from pydantic import BaseModel, ValidationError
 
@@ -13,13 +15,16 @@ from jarvis.contracts.tools import (
     StrictModel,
     ToolSpec,
 )
+from jarvis.security.policy import load_policy
 from jarvis.tools.base import Tool, validate_spec
 from jarvis.tools.builtin import builtin_tools
 from jarvis.tools.limits import Limits
 from jarvis.tools.registry import ToolRegistry
+from jarvis.tools.undo import UndoStore
 
 pytestmark = pytest.mark.unit
-TOOLS = builtin_tools(Limits())
+TOOLS = builtin_tools(Limits(), undo=UndoStore(None), guard=object())  # type: ignore[arg-type]
+POLICY = load_policy(Path(__file__).resolve().parents[2] / "config" / "permission_policy.toml")
 
 
 @pytest.mark.parametrize("tool", TOOLS, ids=lambda t: t.spec.name)
@@ -30,7 +35,9 @@ def test_builtin_tool_contract(tool: Tool) -> None:
     assert spec.input_model.model_config.get("extra") == "forbid"
     assert 0 < spec.timeout_s <= 7200
     assert len(spec.description) <= 400
-    assert spec.level is PermissionLevel.READ  # Phase 5 ships read-only tools only
+    assert spec.level in (PermissionLevel.READ, PermissionLevel.NORMAL, PermissionLevel.ELEVATED)
+    if RiskFlag.DESTRUCTIVE in spec.risks or spec.batch:
+        assert spec.supports_preview, "destructive and batch tools must preview"
     with pytest.raises(ValidationError):
         spec.input_model.model_validate({"definitely_not_a_field": 1})
 
@@ -39,7 +46,18 @@ def test_registry_names_are_unique() -> None:
     reg = ToolRegistry(TOOLS)
     with pytest.raises(ValueError, match="already registered"):
         reg.register(TOOLS[0])
-    assert len(reg) == 4
+    assert len(reg) == len(TOOLS)
+
+
+@pytest.mark.parametrize("tool", TOOLS, ids=lambda t: t.spec.name)
+def test_every_builtin_tool_has_a_policy_rule(tool: Tool) -> None:
+    """A tool without a rule is denied by default; shipping one is a bug (found with fs.undo)."""
+    assert not POLICY.safe_mode, POLICY.error
+    match = POLICY.rule_for(tool.spec.name)
+    assert match is not None, f"{tool.spec.name} has no rule in permission_policy.toml"
+    assert match[1].default != "deny"
+    if tool.spec.level >= PermissionLevel.NORMAL or tool.spec.risks:
+        assert match[1].default == "ask", f"{tool.spec.name} would run without asking ({match[0]})"
 
 
 class Loose(BaseModel):  # extra fields allowed: must be refused
@@ -82,7 +100,7 @@ def _tool(**kw) -> Tool:
         ({"risks": frozenset({RiskFlag.DESTRUCTIVE})}, "must support preview"),
         ({"batch": True}, "must support preview"),
         ({"supports_preview": True}, "preview\\(\\) is not implemented"),
-        ({"undoable": True}, "undo\\(\\) is not implemented"),
+        ({"undoable": True}, "must return an undo_id"),
         ({"path_args": (("nope", "read"),)}, "not an input field"),
     ],
 )

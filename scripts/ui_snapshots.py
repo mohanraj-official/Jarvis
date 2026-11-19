@@ -81,7 +81,7 @@ def main() -> int:
         pump(0.5)
         view = win.pages["assistant"].view
         view.send(
-            "Give me a 3-step checklist to speed up a slow Windows laptop, then a one-line PowerShell command that lists the 5 processes using the most memory.",
+            "How much RAM and disk space am I using right now? Then give me one tip to free some memory.",
             [],
         )
         end = time.monotonic() + 120

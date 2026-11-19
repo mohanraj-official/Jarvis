@@ -1,0 +1,65 @@
+# Approved command templates (FR-SYS-008, docs/12 §3). The ONLY way JARVIS runs a command line.
+# - exe: a program name resolved on PATH (or a known external such as git). Never a shell.
+# - args: fixed arguments; "{name}" is replaced by a validated parameter as ONE whole argument.
+# - params: type = "int" (min/max), "enum" (values), "text" (regex, anchored), "path" (must be
+#   inside an authorised location). Text never may contain & | ; $ ` < > " ' or line breaks.
+# - cwd: "required" (an authorised folder is needed), "optional", or "none".
+# - writes = true needs a read-and-change location for cwd and path parameters.
+# Each template is approved separately ("Always allow" applies to that template only).
+
+version = 1
+
+[templates.git_status]
+title = "Show git status"
+exe = "git"
+args = ["status", "--short", "--branch"]
+cwd = "required"
+timeout_s = 30
+
+[templates.git_log]
+title = "Show recent git commits"
+exe = "git"
+args = ["log", "--oneline", "-n", "{count}"]
+cwd = "required"
+timeout_s = 30
+[templates.git_log.params.count]
+type = "int"
+min = 1
+max = 200
+default = 10
+
+[templates.git_diff_stat]
+title = "Summarise uncommitted git changes"
+exe = "git"
+args = ["diff", "--stat"]
+cwd = "required"
+timeout_s = 30
+
+[templates.python_version]
+title = "Show the Python version"
+exe = "python"
+args = ["--version"]
+cwd = "none"
+timeout_s = 15
+
+[templates.pytest]
+title = "Run Python tests (pytest)"
+exe = "python"
+args = ["-m", "pytest", "-q", "{target}"]
+cwd = "required"
+writes = true
+timeout_s = 900
+[templates.pytest.params.target]
+type = "path"
+optional = true
+
+[templates.winget_search]
+title = "Search the Windows package catalog (winget)"
+exe = "winget"
+args = ["search", "{query}", "--source", "winget", "--disable-interactivity"]
+cwd = "none"
+network = true
+timeout_s = 120
+[templates.winget_search.params.query]
+type = "text"
+pattern = "^[A-Za-z0-9][A-Za-z0-9 .+_-]{1,49}$"

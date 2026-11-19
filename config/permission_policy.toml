@@ -60,7 +60,13 @@ always_grant = true
 [tools."fs.move"]
 default = "ask"
 always_grant = true
+[tools."fs.organize"]
+default = "ask"
+always_grant = true
 [tools."fs.rename"]
+default = "ask"
+always_grant = true
+[tools."fs.undo"]
 default = "ask"
 always_grant = true
 [tools."fs.delete"]
@@ -70,8 +76,14 @@ default = "ask"
 session_grant = false
 
 # -- System and apps --------------------------------------------------------------------------
-[tools."sys.*"]
+[tools."sys.info"]
 default = "allow"
+[tools."sys.open_path"]
+default = "ask"
+always_grant = true
+[tools."sys.open_url"]
+default = "ask"
+always_grant = true
 [tools."apps.list"]
 default = "allow"
 [tools."procs.list"]
@@ -84,9 +96,14 @@ default = "ask"
 session_grant = false
 [tools."cmd.run_template"]
 default = "ask"
+always_grant = true          # granted per template (scope = template name)
+[tools."uia.list_windows"]
+default = "allow"
+[tools."uia.inspect"]
+default = "allow"
 [tools."uia.*"]
 default = "ask"
-always_grant = true
+always_grant = true          # granted per app (scope = process name)
 [tools."elevated.*"]
 default = "ask"
 session_grant = false
