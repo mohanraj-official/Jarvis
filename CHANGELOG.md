@@ -4,6 +4,30 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-19: Phase 7: Browser automation (v0.7.0)
+- **New dependency:** playwright 1.65.2 (Apache-2.0, plus greenlet MIT/PSF). No browser download: it uses the installed **Chrome** (Edge as fallback; ADR-028, the owner's choice).
+- **JARVIS browser:** its own profile, visible window, closed after 10 idle minutes; every navigation and redirect checked against the web policy; element ids for page controls.
+- **Tools:** `web.search` (Bing; key-less), `web.open`, `web.read`, `web.extract_links`, `web.extract_table`, `web.screenshot`, `web.click`, `web.fill`, `web.submit`, `web.download`. Page text is untrusted; grants are per site.
+- **Web policy** (`config/web_policy.toml`):
+  - web addresses only;
+  - deny list and allowlist mode;
+  - banks, payments and account pages are view-only;
+  - passwords, card, bank, ID and one-time-code fields are never filled;
+  - payment and checkout pages are never submitted;
+  - downloads are always asked, flagged and never opened.
+- **Executor:** `Tool.precheck()`, so refusals happen before any approval is asked.
+- **UI:** the Automation page (`Ctrl+7`).
+- **Fixed:**
+  - Redirects bypassed the navigation guard (Playwright doesn't route them); now each hop is checked.
+  - The persona still told the model "You have no internet access", so it refused to search; the persona now reflects the browser tools.
+  - "search" pulled in all the file tools (16 tools, 71 s of prompt reading); file tools now need a file word.
+  - A bad edit had put backspace characters into the router, silently disabling web tools; a static test now rejects control characters in source.
+  - Wordy searches returning unrelated pages are retried with the key terms.
+- **Tests:**
+  - Web policy and parsers on saved real Bing and DuckDuckGo pages.
+  - Live browser tests against a local server (read, fill, submit, payment refusal, download, blocked redirect, view-only, SC-19 injection).
+  - Live SC-06 with the real model and web.
+
 ### 2026-11-19: Phase 6: Windows system agent, MVP complete (v0.6.0)
 - **New dependencies:** pywinauto 0.6.9 (BSD-3), comtypes 1.5.0 (MIT), six (MIT). No downloads.
 - **New tools (31 in total):**

@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 
 from jarvis.agents.single_loop import ToolLoop
 from jarvis.brain.catalog import load_catalog
@@ -26,12 +27,15 @@ from jarvis.data.db import Database
 from jarvis.data.repos.conversations import ConversationRepository
 from jarvis.data.repos.models import ModelRepository
 from jarvis.data.repos.tasks import TaskRepository
+from jarvis.integrations.browser import BrowserService, browsers_installed
 from jarvis.integrations.ollama_runtime import OllamaRuntime
 from jarvis.security.elevation.client import ElevationClient, is_elevated
 from jarvis.security.service import SecurityService
+from jarvis.security.web_policy import WebPolicy
 from jarvis.tasks.manager import TaskManager
 from jarvis.tools.builtin import builtin_tools
 from jarvis.tools.builtin.cmd_templates import load_templates
+from jarvis.tools.builtin.web import web_tools
 from jarvis.tools.executor import ToolExecutor
 from jarvis.tools.limits import Limits
 from jarvis.tools.registry import ToolRegistry
@@ -56,6 +60,7 @@ class Services:
     tools: ToolRegistry
     executor: ToolExecutor
     elevation: ElevationClient
+    browser: BrowserService
     migration: migrate.MigrationReport
     interrupted_tasks: list[str]
 
@@ -68,6 +73,10 @@ class Services:
         self.chat.close()
         await self.security.close()  # deny anything still waiting for approval
         self.elevation.close()  # remove the session key folder
+        try:
+            await asyncio.wait_for(self.browser.close(), 12.0)
+        except Exception:
+            log.exception("browser did not close cleanly")
         grace = min(self.settings.runtime.shutdown_timeout_s, 3.0)
         try:
             await asyncio.wait_for(self.tasks.shutdown(grace=grace), grace + 2.0)
@@ -152,6 +161,21 @@ async def build_services(
             elevation=elevation,
         )
     )
+    browser = BrowserService(
+        paths.data / "browser_profile", store, WebPolicy.load(paths.config / "web_policy.toml"), bus
+    )
+    for tool in web_tools(
+        browser, paths.data / "screenshots", Path.home() / "Downloads" / "JARVIS"
+    ):
+        registry.register(tool)
+    have_browser = browsers_installed()
+    capabilities.set(
+        "browser",
+        CapabilityStatus.AVAILABLE if have_browser else CapabilityStatus.NOT_INSTALLED,
+        "JARVIS browser window (installed Chrome, Edge as fallback)"
+        if have_browser
+        else "Neither Chrome nor Edge was found.",
+    )
     executor = ToolExecutor(
         registry, security.permissions, security.guard, security.approvals, security.audit,
         security.calls, security.grant_repo, tasks, bus, capabilities, limits,
@@ -186,6 +210,7 @@ async def build_services(
         tools=registry,
         executor=executor,
         elevation=elevation,
+        browser=browser,
         migration=report,
         interrupted_tasks=interrupted,
     )

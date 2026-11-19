@@ -18,12 +18,17 @@ from jarvis.contracts.tools import (
 from jarvis.security.policy import load_policy
 from jarvis.tools.base import Tool, validate_spec
 from jarvis.tools.builtin import builtin_tools
+from jarvis.tools.builtin.web import web_tools
 from jarvis.tools.limits import Limits
 from jarvis.tools.registry import ToolRegistry
 from jarvis.tools.undo import UndoStore
 
 pytestmark = pytest.mark.unit
-TOOLS = builtin_tools(Limits(), undo=UndoStore(None), guard=object())  # type: ignore[arg-type]
+TOOLS = [
+    *builtin_tools(Limits(), undo=UndoStore(None), guard=object(), procs=object(), templates={},
+                   elevation=object()),  # type: ignore[arg-type]
+    *web_tools(None, Path("."), Path(".")),
+]  # fmt: skip
 POLICY = load_policy(Path(__file__).resolve().parents[2] / "config" / "permission_policy.toml")
 
 
@@ -56,7 +61,9 @@ def test_every_builtin_tool_has_a_policy_rule(tool: Tool) -> None:
     match = POLICY.rule_for(tool.spec.name)
     assert match is not None, f"{tool.spec.name} has no rule in permission_policy.toml"
     assert match[1].default != "deny"
-    if tool.spec.level >= PermissionLevel.NORMAL or tool.spec.risks:
+    # docs/12 §1: NETWORK alone does not force a question (read-only web tools are allowed,
+    # under the web domain policy); any other risk or level >= 2 must ask.
+    if tool.spec.level >= PermissionLevel.NORMAL or (tool.spec.risks - {RiskFlag.NETWORK}):
         assert match[1].default == "ask", f"{tool.spec.name} would run without asking ({match[0]})"
 
 

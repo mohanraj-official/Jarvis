@@ -391,6 +391,10 @@ class ConversationService:
                     if parts and not "".join(parts).endswith("\n"):
                         parts.append("\n\n")
                         pending.append("\n\n")
+                footer = ToolLoop.sources_footer(state, "".join(parts))
+                if footer:
+                    parts.append(footer)
+                    pending.append(footer)
                 if pending:
                     self._emit_delta(cid, aid, pending, parts)
                 content = "".join(parts).strip()

@@ -140,10 +140,11 @@ class ToolExecutor:
             args = self._validate(spec, call.args)
             located = tool_paths.locate(spec, args)
             checks = [self.guard.check(loc.raw, loc.access) for loc in located]
+            await tool.precheck(args, ctx)
             extra = tool.extra_risks(args)
             if extra:
                 spec = spec.model_copy(update={"risks": spec.risks | extra})
-            target = str(getattr(args, spec.scope_arg)) if spec.scope_arg else None
+            target = tool.scope_target(args)
             policy = self.permissions.decide(spec, ctx, checks, target)
             if policy.effect is Effect.DENY:
                 decision = "denied_policy"

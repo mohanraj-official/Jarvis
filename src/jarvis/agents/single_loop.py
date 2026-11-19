@@ -68,6 +68,7 @@ class TurnState:
     steps: int = 0
     calls: int = 0
     actions: list[dict[str, Any]] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)  # web pages consulted (SC-06)
 
     @property
     def calls_left(self) -> int:
@@ -116,6 +117,7 @@ class ToolLoop:
         result = await self.executor.execute(ToolCall(tool=tc.name, args=dict(tc.arguments)), ctx)
         if result.trust is TrustLevel.UNTRUSTED:
             state.origin.saw(result, self._source(tc))
+        self._note_sources(tc, result, state)
         spec = self.registry.get(tc.name)
         state.actions.append(
             {
@@ -129,6 +131,26 @@ class ToolLoop:
             }
         )
         return result
+
+    @staticmethod
+    def _note_sources(tc: ToolFunctionCall, result: ToolResult, state: TurnState) -> None:
+        if result.status != "ok" or not tc.name.startswith("web.") or not result.output:
+            return
+        urls = []
+        if tc.name == "web.search":
+            urls = [r["url"] for r in result.output.get("results", [])[:3]]
+        elif result.output.get("url"):
+            urls = [result.output["url"]]
+        for u in urls:
+            if u not in state.sources:
+                state.sources.append(u)
+
+    @staticmethod
+    def sources_footer(state: TurnState, content: str) -> str:
+        """Pages consulted, appended when a web answer cites none itself (SC-06)."""
+        if not state.sources or "http" in content:
+            return ""
+        return "\n\n**Pages consulted:** " + " · ".join(state.sources[:5])
 
     @staticmethod
     def _source(tc: ToolFunctionCall) -> str:

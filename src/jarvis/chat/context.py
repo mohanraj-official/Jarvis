@@ -26,7 +26,7 @@ CAPABILITY_PHRASES = {
     # The Phase 5 "tools" engine exists before the assistant may call it (Phase 6), so the
     # model is told it can use tools only once the system agent is available.
     "system_agent": "use tools to open apps or files",
-    "browser": "browse the web",
+    "browser": "search and read the web with the JARVIS browser",
     "memory": "remember things from other conversations",
     "voice": "listen or speak",
     "vision": "see the screen or images",
@@ -69,7 +69,17 @@ def persona(caps: CapabilityRegistry, now: datetime) -> str:
     """Stable for a whole day (date only, at the end) so the model server can reuse its
     cached prompt prefix between turns instead of re-reading the persona every time."""
     template = PERSONA_FILE.read_text(encoding="utf-8")
-    return template.format(capabilities=capability_text(caps), today=now.strftime("%A %d %B %Y"))
+    browser = caps.get("browser")
+    if browser is not None and browser.usable:
+        internet = (
+            "Your own knowledge has no live internet access: for current information, use the "
+            "web tools when they are offered."
+        )
+    else:
+        internet = "You have no internet access."
+    return template.format(
+        capabilities=capability_text(caps), internet=internet, today=now.strftime("%A %d %B %Y")
+    )
 
 
 def to_chat_message(m: MessageRecord) -> ChatMessage:

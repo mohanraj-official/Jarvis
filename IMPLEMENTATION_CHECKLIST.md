@@ -118,14 +118,14 @@ Last updated: 2026-11-19 (Phase 3 complete).
 
 | ID | Requirement | Pri | Phase | Status | Evidence |
 |---|---|---|---|---|---|
-| FR-WEB-001 | Playwright session using installed Edge (`msedge` channel) with isolated JARVIS profile | P0 | 7 | Planned | — |
-| FR-WEB-002 | Navigate, read page text, extract links/tables, screenshot | P0 | 7 | Planned | — |
-| FR-WEB-003 | Web search via a free, key-less method (search-engine HTML page through the browser) with result parsing | P0 | 7 | Planned | — |
-| FR-WEB-004 | Form filling from provided data with field mapping preview | P1 | 7 | Planned | — |
-| FR-WEB-005 | File downloads to `Downloads\JARVIS` with confirmation, size display and type checks | P1 | 7 | Planned | — |
-| FR-WEB-006 | Domain policy: allow/deny lists; block payment/credential fields from AI input | P0 | 7 | Planned | — |
-| FR-WEB-007 | Multi-step browser workflows with step verification (expected selector/text) | P1 | 7 | Planned | — |
-| FR-WEB-008 | Visible (headed) mode by default for transparency; headless optional | P0 | 7 | Planned | — |
+| FR-WEB-001 | Playwright session using installed Chrome (Edge as fallback, ADR-028) with isolated JARVIS profile | P0 | 7 | Implemented & tested | `BrowserService` (Chrome 157, Edge fallback, own profile); `tests/integration/test_browser_live.py` |
+| FR-WEB-002 | Navigate, read page text, extract links/tables, screenshot | P0 | 7 | Implemented & tested | `web.open/read/extract_links/extract_table/screenshot`; `test_open_read_links_table` |
+| FR-WEB-003 | Web search via a free, key-less method (search-engine HTML page through the browser) with result parsing | P0 | 7 | Implemented & tested | `web.search` (Bing default, DDG alternative) + parsers tested on saved real pages; live SC-06 (`test_live_sc06_search_the_web_and_summarise`) |
+| FR-WEB-004 | Form filling from provided data with field mapping preview | P1 | 7 | Implemented & tested | `web.fill` with field→value preview; `test_sc07_fill_never_touches_password_or_card_and_submit_always_asks` |
+| FR-WEB-005 | File downloads to `Downloads\JARVIS` with confirmation, size display and type checks | P1 | 7 | Implemented & tested | `web.download` to Downloads\JARVIS, asked every time, size/type/flag; `test_download_is_asked_flagged_and_never_opened` |
+| FR-WEB-006 | Domain policy: allow/deny lists; block payment/credential fields from AI input | P0 | 7 | Implemented & tested | `security/web_policy.py` + `config/web_policy.toml`; unit tests (schemes, deny/allow/view-only, 12 sensitive-field cases, payment pages); live redirect block, view-only, payment refusal |
+| FR-WEB-007 | Multi-step browser workflows with step verification (expected selector/text) | P1 | 7 | Implemented, not fully tested | per-step `expect_url_contains`/`expect_text` verification with screenshot on failure (used in the SC-07 test); no saved multi-step workflow runner |
+| FR-WEB-008 | Visible (headed) mode by default for transparency; headless optional | P0 | 7 | Implemented & tested | `browser.headless = false` by default (tests run headless) |
 
 ## MEM — Personal memory (Phase 8)
 

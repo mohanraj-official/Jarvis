@@ -182,3 +182,16 @@ The core loop thread is now a daemon thread and aiosqlite's worker thread is mar
 - Measured with the real model: organising a folder in one approved call (25–57 s); a disk/RAM answer with correct figures (22–40 s); plain chat 3–6 s.
 - Requests outside the router's vocabulary get no tools, so the model says it can't do that and the user rephrases. Nothing runs by accident.
 
+### ADR-028 Browser automation uses the installed Chrome, with Edge as fallback (Phase 7, 2026-11-19)
+**Context:** The plan (docs/07, prompt 07) chose Microsoft Edge through Playwright's `msedge` channel. The owner asked for Chrome. Both are installed (Chrome 157, Edge) and share the Chromium engine that Playwright drives.
+
+**Decision (approved by the owner):**
+- `browser.channel` setting, default `chrome`; `msedge` is used automatically if Chrome is missing or fails to start.
+- Either way JARVIS uses **its own profile folder** (`<data>/browser_profile`). The owner's real Chrome and Edge profiles stay on the sensitive-path denylist and are never opened.
+- No browser download: `playwright install` is never run; only the installed browsers are used.
+
+**Consequences:**
+- FR-WEB-001 now reads "installed Chrome (Edge as fallback)".
+- Chrome updates itself often; if an update ever breaks the connection, the Edge fallback keeps automation working and the reason is logged.
+- The JARVIS window starts logged out of every site, as it would have with Edge.
+

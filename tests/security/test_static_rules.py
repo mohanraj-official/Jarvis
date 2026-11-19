@@ -112,3 +112,19 @@ def test_shell_execute_is_confined_to_the_apps_module() -> None:
             continue
         text = path.read_text(encoding="utf-8")
         assert "ShellExecute" not in text, f"{path.relative_to(SRC)} uses ShellExecute"
+
+
+def test_no_control_characters_in_source() -> None:
+    """A stray backspace (from a bad edit) once turned a regex word boundary into ``\x08`` and
+    silently disabled web tools in chat. Source and tests must be plain text."""
+    import re
+
+    bad = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f]")
+    root = SRC.parents[1]
+    offenders = [
+        str(p.relative_to(root))
+        for folder in (SRC, root / "tests")
+        for p in folder.rglob("*.py")
+        if bad.search(p.read_text(encoding="utf-8"))
+    ]
+    assert not offenders, offenders

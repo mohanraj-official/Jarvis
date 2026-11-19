@@ -222,6 +222,18 @@ Tools: `web.search` L1 network · `web.open` L2 network · `web.read` L1 · `web
 All page text returned as `UntrustedContent(source_url, text)`.
 **Covers:** FR-WEB-001…008.
 
+**As implemented (Phase 7):**
+- **Browser service:** `integrations/browser.py` `BrowserService`:
+  - the installed **Chrome**, with Edge as fallback (ADR-028); its own persistent profile at `<data>/browser_profile`; visible by default; closed after 10 idle minutes and at shutdown;
+  - a navigation guard: every navigation is fetched without following redirects, and both the address and the redirect target are checked against the web policy;
+  - an element map: interactive elements get `data-jarvis-id="eN"`.
+- **Tools** (`tools/builtin/web.py`): `web.search` L1 network · `web.open` L2 network · `web.read` L1 (main text plus element ids) · `web.extract_links` L1 · `web.extract_table` L1 · `web.screenshot` L1 · `web.click` L2 · `web.fill` L2 (preview) · `web.submit` L2 irreversible+external (asked every time) · `web.download` L2 (asked every time, flagged types). All page text is untrusted. Grants are per site via `Tool.scope_target`.
+- **Search** (`integrations/search_parsers.py`): Bing by default, DuckDuckGo HTML as an alternative; a bot check means "unavailable", never bypassed. Wordy queries that return unrelated results are retried once with the key terms.
+- **Web policy** (`security/web_policy.py`, `config/web_policy.toml`): http(s) only; deny list; allowlist mode; view-only banking, payment and account-security sites; sensitive-field and payment-page detection.
+- **Executor:** a new `Tool.precheck()` runs before the policy decision and approval, so refusals that don't depend on the user (a send button through `web.click`, a sensitive field, a payment page) never ask first.
+- **Workflows (FR-WEB-007):** `web.open`, `web.click` and `web.submit` accept `expect_url_contains` / `expect_text`; a step that doesn't reach the expected state stops with a screenshot. Multi-step flows run step by step through the chat loop, each step approved and verified.
+- **UI:** the Automation page (`Ctrl+7`) shows the session state, Close browser, sites visited, blocked navigations and recent web actions.
+
 ---
 
 ## M08 Memory (`jarvis.memory`) — Phase 8

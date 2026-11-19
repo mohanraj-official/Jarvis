@@ -269,3 +269,18 @@ async def test_actions_are_remembered_in_the_next_turn(env) -> None:
     env.script = second
     await ask(env, "Did you check?", cid)
     assert any("[Actions taken: sys.info → ok]" in s for s in seen)
+
+
+def test_sources_footer_lists_consulted_pages_only_when_uncited() -> None:
+    from jarvis.agents.single_loop import TurnState
+    from jarvis.contracts.tools import ToolResult
+
+    state = TurnState("q")
+    res = ToolResult(call_id="c", tool="web.search", status="ok",
+                     output={"results": [{"url": "https://a.example/1"}, {"url": "https://b.example/2"}]})  # fmt: skip
+    ToolLoop._note_sources(ToolFunctionCall(name="web.search"), res, state)
+    assert ToolLoop.sources_footer(state, "Summary without links.").endswith(
+        "https://a.example/1 · https://b.example/2"
+    )
+    assert ToolLoop.sources_footer(state, "See https://a.example/1") == ""
+    assert ToolLoop.sources_footer(TurnState("q"), "No web used.") == ""

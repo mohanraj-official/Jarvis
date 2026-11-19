@@ -115,9 +115,11 @@ default = "allow"
 default = "allow"
 [tools."web.extract*"]
 default = "allow"
+[tools."web.screenshot"]
+default = "allow"
 [tools."web.*"]
 default = "ask"
-always_grant = true
+always_grant = true          # web.open / click / fill: granted per website
 [tools."web.submit"]
 default = "ask"
 session_grant = false

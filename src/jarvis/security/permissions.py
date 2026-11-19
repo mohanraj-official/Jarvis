@@ -209,7 +209,7 @@ class PermissionManager:
         target: str | None = None,
     ) -> Grant:
         scope: dict[str, str] = {}
-        if spec.scope_arg is not None and target:
+        if target:
             scope["target"] = target
         roots = {str(c.workspace.path) for c in checks if c.workspace is not None}
         if len(roots) == 1:

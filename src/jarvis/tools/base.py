@@ -33,6 +33,17 @@ COMMAND_FIELD_NAMES = {
 class Tool(ABC):
     spec: ClassVar[ToolSpec]
 
+    async def precheck(self, args: Any, ctx: ExecutionContext) -> None:
+        """Refusals that do not depend on the user's answer (e.g. a form's send button via
+        web.click). The executor runs this before the policy decision and any approval, so
+        nobody is asked to approve something that would be refused anyway."""
+        return None
+
+    def scope_target(self, args: Any) -> str | None:
+        """What a grant for this call is scoped to (app, template, website…). Default: the
+        value of ``spec.scope_arg``; web tools override it with the site's domain."""
+        return str(getattr(args, self.spec.scope_arg)) if self.spec.scope_arg else None
+
     def extra_risks(self, args: Any) -> frozenset[RiskFlag]:
         """Risks that depend on the arguments (e.g. opening a program, not a document)."""
         return frozenset()

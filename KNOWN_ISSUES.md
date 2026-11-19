@@ -30,4 +30,6 @@ Runtime bugs, unresolved risks and open questions. Structural constraints live i
 | KI-024 | Limitation | Low | The UAC prompt shows "Python" rather than "JARVIS", and the helper runs from the project folder until Phase 18 packages a dedicated `jarvis-elevated.exe` in a protected install folder. | Planned (Phase 18) | None |
 | KI-025 | Limitation | Low | While a chat answer waits for an approval, its task shows "Running" rather than "Needs approval" on the Tasks page (direct tool runs show it correctly). | Open | None |
 | KI-026 | Not built | Low | FR-SYS-010 (volume, brightness, theme, power plan) is P2 and was not built in Phase 6. | Planned | None |
-
+| KI-027 | Limitation | Low | Web search quality depends on Bing's result pages for automated browsers (LIM-26); DuckDuckGo currently shows a bot check. | Accepted | Switch `browser.search_engine` if one works better for you |
+| KI-028 | Not built | Low | FR-WEB-007 has per-step verification but no saved, replayable multi-step workflows yet (planned with orchestration, Phase 14). | Planned | None |
+| KI-029 | Limitation | Info | Chrome started by Playwright is not inside JARVIS's Job Object; if JARVIS is killed hard, the JARVIS browser window may stay open until closed. | Accepted | Close it like any window |

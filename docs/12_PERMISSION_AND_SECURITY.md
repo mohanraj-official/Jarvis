@@ -159,3 +159,14 @@ Tray item *Stop everything* and hotkey `Ctrl+Alt+Shift+J`: cancels all tasks, cl
 - **JARVIS elevated:** if JARVIS itself runs as administrator, the executor refuses all level ≥ 2 tools (`E_POLICY_VIOLATION`) and reading still works.
 - **Untrusted content in chat:** after any tool returns untrusted output (`fs.read_text`, `uia.*`, `cmd.run_template`), later calls in the same turn are UNTRUSTED. Level ≥ 2 is then always asked, with no grant shortcuts and the source named, and level 3 is denied.
 
+## 13. Implementation notes (Phase 7, 2026-11-19)
+- **Web policy** (`config/web_policy.toml`, loaded at start-up; an invalid file fails closed, so reading works but every interaction is refused):
+  - only `http(s)`; `file:`, `javascript:`, `data:`, `vbscript:`, `chrome:`, `edge:`, `about:`, `blob:` and `ftp:` are refused;
+  - a deny list (domain plus subdomains, or `*` patterns) and an optional allowlist mode;
+  - view-only domains (payment providers, banks, account-security pages) may be opened and read, but JARVIS never clicks, fills, submits or downloads there.
+- **Redirects:** Playwright doesn't route redirects, so every navigation is fetched by the guard with `max_redirects=0`; a 3xx whose `Location` is not allowed is aborted (tested with a local redirect to a denied domain).
+- **Sensitive fields:** never filled. These are `type=password`; `autocomplete` `cc-*`, `one-time-code` or `*-password`; and names, ids, labels or placeholders matching password/PIN/OTP/CVV/card/IBAN/IFSC/account/SSN/Aadhaar/PAN/passport/UPI PIN/token. The whole `web.fill` call is refused before anything is typed.
+- **Submitting:** only through `web.submit`, which is asked every time with every field and value (passwords shown as ••••), the method and the destination. `web.click` refuses a form's send buttons and buttons labelled pay/buy/order/checkout/subscribe/donate. Pages whose address or text looks like a checkout or payment (two or more payment phrases) refuse `web.submit`.
+- **Downloads:** `Downloads\JARVIS` only (a fixed folder, outside authorised locations by design); asked every time; name, size and type shown; programs and archives flagged; at most 500 MB; never opened. No antivirus claim.
+- **Profile isolation:** `<data>/browser_profile` sits under JARVIS's sensitive data folder, and the user's Chrome and Edge profiles stay on the denylist (§3).
+- **Untrusted pages:** `web.search`, `web.read`, `web.extract_*` return untrusted output; later calls in the turn are UNTRUSTED (asked, no grants, level 3 denied). That includes a second `web.search` in the same turn (it carries the NETWORK risk): otherwise an injected page could make the model send private data out inside a search query. Text hidden with `display:none` is not read. SC-19 injection page: see `tests/integration/test_browser_live.py`.

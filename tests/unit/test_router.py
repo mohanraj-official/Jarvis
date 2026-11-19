@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from jarvis.agents.router import route
 from jarvis.tools.builtin import builtin_tools
+from jarvis.tools.builtin.web import web_tools
 from jarvis.tools.limits import Limits
 from jarvis.tools.undo import UndoStore
 
@@ -21,6 +24,7 @@ AVAILABLE = {
         elevation=object(),
     )
 }
+AVAILABLE |= {t.spec.name for t in web_tools(None, Path("."), Path("."))}
 
 
 @pytest.mark.parametrize(
@@ -35,6 +39,8 @@ AVAILABLE = {
         ("Install 7-Zip", {"elevated.winget_install", "cmd.run_template"}, set()),
         ("Delete the temp files in project X", {"fs.search", "fs.delete"}, {"fs.delete_permanent"}),
         ("Permanently delete old.log", {"fs.delete_permanent"}, set()),
+        ("Search the web for the latest PySide6 release notes", {"web.search", "web.read"}, {"fs.search", "fs.move"}),
+        ("Find the PDF files in my Documents", {"fs.search"}, set()),
     ],
 )  # fmt: skip
 def test_requests_get_relevant_tools(text: str, must: set[str], must_not: set[str]) -> None:

@@ -131,6 +131,19 @@ class SecuritySettings(_Section):
     developer_tools: bool = False  # show the "Run tool" panel in Settings → Advanced
 
 
+class BrowserSettings(_Section):
+    """Browser automation (Phase 7, ADR-028)."""
+
+    channel: Literal["chrome", "msedge"] = "chrome"  # installed browser; the other is fallback
+    headless: bool = False  # visible by default (FR-WEB-008)
+    idle_close_min: int = Field(default=10, ge=1, le=240)
+    # Bing by default: DuckDuckGo's HTML endpoint answered automated Chrome with a bot check
+    # (measured 2026-11-19); JARVIS never tries to get past such checks.
+    search_engine: Literal["bing", "duckduckgo"] = "bing"
+    search_min_interval_s: float = Field(default=2.0, ge=1.0, le=60.0)
+    action_timeout_s: float = Field(default=30.0, ge=5.0, le=120.0)
+
+
 class Settings(_Section):
     version: int = SETTINGS_VERSION
     general: GeneralSettings = Field(default_factory=GeneralSettings)
@@ -142,6 +155,7 @@ class Settings(_Section):
     models: ModelSettings = Field(default_factory=ModelSettings)
     chat: ChatSettings = Field(default_factory=ChatSettings)
     security: SecuritySettings = Field(default_factory=SecuritySettings)
+    browser: BrowserSettings = Field(default_factory=BrowserSettings)
 
 
 Listener = Callable[[Settings, set[str]], None]

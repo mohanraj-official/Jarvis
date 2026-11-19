@@ -16,8 +16,10 @@ import re
 
 GROUPS: dict[str, tuple[str, list[str]]] = {
     "files": (
+        # "search", "find" and "read" alone are too common ("search the web"); they select the
+        # file tools only together with a file word, which matches on its own anyway.
         r"\b(files?|folders?|directory|downloads?|documents?|desktop|pictures|pdfs?|txt|"
-        r"rename|move|copy|delete|remove|organi[sz]e|sort|tidy|clean ?up|search|find|read|"
+        r"rename|move|copy|delete|remove|organi[sz]e|sort|tidy|clean ?up|"
         r"undo|recycle|trash|zip|extension)\b",
         ["fs.organize", "fs.list", "fs.stat", "fs.search", "fs.read_text", "fs.move", "fs.copy",
          "fs.rename", "fs.delete", "fs.undo"],
@@ -51,6 +53,15 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
     # "type" alone matched "by file type" and added ~1 000 prompt tokens (measured): only
     # phrases about typing *into* something, clicking or buttons select window control.
     "ui": (r"\b(click|type (it |this |that |text |\S+ )?in(to)?\b|button|press|text ?box|field)", ["uia.list_windows", "uia.inspect", "uia.click", "uia.type_text"]),
+    "web": (
+        r"\b(search (the )?(web|internet|online)|google|look ?up|online|internet|website|web ?page|"
+        r"browse|news|latest|weather|price of|reviews?|wikipedia|https?://)",
+        ["web.search", "web.open", "web.read", "web.extract_links", "web.extract_table", "web.screenshot"],
+    ),
+    "web_act": (
+        r"\b(fill( in| out)?|form|submit|sign ?up|register|log ?in|download|on (the|this) (page|site|website))\b",
+        ["web.open", "web.read", "web.click", "web.fill", "web.submit", "web.download"],
+    ),
     "install": (
         r"\b(install|uninstall|setup|service|spooler)\b",
         ["cmd.run_template", "elevated.winget_install", "elevated.winget_uninstall", "elevated.service_control"],

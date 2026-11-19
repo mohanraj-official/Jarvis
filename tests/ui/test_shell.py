@@ -22,6 +22,7 @@ def test_window_shows_only_implemented_pages(desktop, qtbot) -> None:
     assert list(win.pages) == [
         "assistant",
         "tasks",
+        "automation",
         "monitor",
         "models",
         "permissions",

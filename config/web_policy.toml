@@ -1,0 +1,23 @@
+# Web policy for browser automation (FR-WEB-006, docs/12 §3, §6).
+# - deny_domains: never opened (also blocked when a redirect leads there).
+# - view_only_domains: may be opened and read, but JARVIS never clicks, fills or submits there
+#   (banking and payment sites: you do those yourself).
+# - allowlist_mode = true: only allow_domains may be opened at all.
+# Patterns: "example.com" matches the domain and its subdomains; "*" wildcards are allowed.
+
+version = 1
+allowlist_mode = false
+allow_domains = []
+deny_domains = []
+view_only_domains = [
+  # payment providers and wallets
+  "paypal.com", "stripe.com", "razorpay.com", "paytm.com", "phonepe.com", "pay.google.com",
+  "billdesk.com", "ccavenue.com", "payu.in", "cashfree.com", "wise.com", "revolut.com",
+  # banks (India and common international)
+  "onlinesbi.sbi", "sbi.co.in", "hdfcbank.com", "icicibank.com", "axisbank.com", "kotak.com",
+  "pnbindia.in", "bankofbaroda.in", "canarabank.com", "unionbankofindia.co.in", "yesbank.in",
+  "indusind.com", "idfcfirstbank.com", "bankofamerica.com", "chase.com", "wellsfargo.com",
+  "hsbc.com", "citi.com", "barclays.co.uk",
+  # account security pages
+  "accounts.google.com", "login.microsoftonline.com", "login.live.com", "appleid.apple.com",
+]

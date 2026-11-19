@@ -29,7 +29,11 @@ def test_persona_is_honest_and_stable_within_a_day() -> None:
     p1 = persona(caps, NOW)
     p2 = persona(caps, NOW.replace(hour=23, minute=59))
     assert p1 == p2, "prompt prefix must not change within a day (prompt cache)"
-    assert "cannot yet" in p1 and "open apps or files" in p1 and "browse the web" in p1
+    assert (
+        "cannot yet" in p1
+        and "open apps or files" in p1
+        and "the web with the JARVIS browser" in p1
+    )
     assert "Thursday 19 November 2026" in p1
     # Limits must not read as "cannot write long answers" (a 4B model refused essays when the
     # list said "remember things between conversations" next to "answer concisely").
@@ -39,7 +43,7 @@ def test_persona_is_honest_and_stable_within_a_day() -> None:
         "engine ≠ assistant can call tools"
     )
     caps.set("browser", CapabilityStatus.AVAILABLE, "ok")
-    assert "browse the web" in persona(caps, NOW).split("cannot yet")[0]
+    assert "the web with the JARVIS browser" in persona(caps, NOW).split("cannot yet")[0]
 
 
 def test_context_order_and_budget() -> None:

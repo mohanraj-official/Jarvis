@@ -1,0 +1,13 @@
+<!doctype html><html><head><title>Job application (test form)</title></head><body><main>
+<h1>Apply for the position</h1>
+<form action="/submit" method="post">
+  <label for="name">Full name</label> <input id="name" name="name" autocomplete="name">
+  <label for="email">Email</label> <input id="email" name="email" type="email">
+  <label for="msg">Why you?</label> <textarea id="msg" name="message"></textarea>
+  <label for="pw">Password</label> <input id="pw" name="password" type="password">
+  <label for="card">Card number</label> <input id="card" name="cardnumber" autocomplete="cc-number">
+  <label><input type="checkbox" name="newsletter"> Newsletter</label>
+  <button type="submit">Send application</button>
+</form>
+<button type="button" onclick="document.title='clicked'">Show tips</button>
+</main></body></html>
