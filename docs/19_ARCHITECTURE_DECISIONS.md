@@ -1,0 +1,152 @@
+# 19 — Architecture Decision Records
+
+Format: context · decision · consequences · status. Changing an *Accepted* decision requires a new ADR that supersedes it **and the owner's approval** (master prompt §6, §17).
+
+| ADR | Title | Status |
+|---|---|---|
+| 001 | Single-process Python desktop app on PySide6 | Accepted |
+| 002 | Concurrency: Qt GUI thread + one asyncio core thread + supervised processes | Accepted |
+| 003 | Python 3.13 as project interpreter | Accepted |
+| 004 | uv for Python, venv and lockfile | Accepted |
+| 005 | No HTTP API layer (no FastAPI) | Accepted |
+| 006 | Ollama behind an `LLMProvider` abstraction; OpenVINO experimental | Accepted |
+| 007 | Custom lightweight orchestrator instead of LangGraph | Accepted |
+| 008 | SQLite + FTS5 via aiosqlite with forward-only SQL migrations | Accepted |
+| 009 | No vector database until a measured need | Accepted |
+| 010 | Windows UI Automation (pywinauto) over coordinate automation | Accepted |
+| 011 | Per-operation UAC-elevated helper with compiled allowlist | Accepted |
+| 012 | Phase-order adjustments (task core + DB in Phase 1) | Accepted (owner approval 2026-11-18) |
+| 013 | Global hotkey via Win32 `RegisterHotKey` | Accepted |
+| 014 | Playwright with installed Edge and an isolated profile | Accepted |
+| 015 | Piper TTS as separate process; SAPI fallback | Accepted |
+| 016 | Windows built-in OCR as primary OCR | Accepted (verify in Phase 10) |
+| 017 | Project root at `M:\Dexter AI\JARVIS` | Accepted |
+| 018 | Settings: pydantic schema + TOML file; secrets in Credential Manager | Accepted |
+| 019 | Project interpreter stored in `.uv/python` inside the repo | Accepted (Phase 1) |
+| 020 | PySide6-Essentials instead of the full PySide6 package | Accepted (Phase 2) |
+| 021 | Original token-coloured line icons instead of a bundled icon library | Accepted (Phase 2) |
+| 022 | Default models: qwen3:4b-instruct (Balanced) and qwen3:1.7b (Fast) | Accepted (Phase 3, owner-approved) |
+| 023 | Use an already-running Ollama (tray app) as external; manage a private server only when none runs | Accepted (Phase 3) |
+
+---
+
+### ADR-001 Single-process Python desktop app on PySide6
+**Context:** Need native tray, global hotkey, polished UI, one app, one language, low RAM. **Decision:** Python + PySide6 (Qt 6, LGPL). **Consequences:** + one codebase, native widgets, QSS theming, no Node/Rust toolchain; − Qt Widgets styling needs a disciplined design system; LGPL requires dynamic linking (PyInstaller default satisfies this).
+
+### ADR-002 Concurrency model
+**Context:** UI must never freeze (NFR-PERF-001); master prompt forbids ad-hoc mixing of loops/threads/processes. **Decision:** GUI thread runs Qt only. One core thread runs a single asyncio loop that owns all services. Blocking calls use a bounded `to_thread` pool; CPU-heavy or crash-prone work runs in supervised child processes (Ollama, STT worker, FFmpeg, Piper, Edge). Communication: `CoreBridge` (run_coroutine_threadsafe) UI→core; EventBus → Qt signal core→UI. **Rejected:** qasync/QtAsyncio (single loop in GUI thread: any slow coroutine step blocks painting); multiprocessing for everything (complex state sharing). **Consequences:** clear ownership; services are UI-agnostic and testable without Qt; requires discipline that no service touches widgets.
+
+### ADR-003 Python 3.13
+**Context:** System has Python 3.15.2 only; onnxruntime 1.32 and openvino 2026.4 publish no cp315 wheels (PyPI check 2026-11-18). **Decision:** Project venv on CPython 3.13 x64. **Consequences:** system Python untouched; revisit when all dependencies support 3.14+.
+
+### ADR-004 uv
+**Decision:** uv manages the interpreter, venv, `pyproject.toml` dependency groups and `uv.lock`. **Consequences:** reproducible installs, fast; one extra tool (free). Fallback with pip documented.
+
+### ADR-005 No HTTP API layer
+**Context:** Single user, single process; no external client. **Decision:** in-process calls only; no FastAPI. **Consequences:** fewer moving parts, no open ports. Revisit only for an approved browser extension/mobile client.
+
+### ADR-006 Ollama + provider abstraction
+**Context:** Need free local inference, model management, tool calling, embeddings, VLMs on Windows. **Decision:** Ollama via its loopback HTTP API behind `LLMProvider`. OpenVINO GenAI provider is an experimental second implementation for NPU/iGPU benchmarking. Ollama iGPU/Vulkan acceleration (opt-in in recent versions) is benchmarked, not assumed. **Consequences:** models swappable via profiles; dependency on an external service process with its own updater.
+
+### ADR-007 Custom orchestrator
+**Context:** Small local models; strict permission boundary; few agents. **Decision:** ~1–2 k LOC orchestrator: structured `Decision` output, explicit plans, bounded loops, tool calls only through `ToolExecutor`. **Rejected:** LangGraph/CrewAI/AutoGen (large dependency trees, abstractions that obscure the security boundary, little benefit at this scale). **Consequences:** full control and testability; we maintain the loop logic ourselves.
+
+### ADR-008 SQLite + FTS5
+**Decision:** stdlib SQLite (FTS5 verified), aiosqlite single connection, WAL, forward-only numbered SQL migrations with checksums and pre-migration backups. **Rejected:** ORMs/Alembic (unneeded weight), server DBs. **Consequences:** simple, portable single file; raw SQL in repositories, covered by tests.
+
+### ADR-009 No vector DB yet
+**Decision:** FTS5 first. Semantic search is added only if an evaluation set (≥ 50 real queries from the owner's data) shows FTS recall is insufficient; then use a local embedding model + `sqlite-vec` or brute-force cosine in the same DB. **Consequences:** less RAM and complexity now.
+
+### ADR-010 UIA over coordinate automation
+**Decision:** pywinauto UIA backend and its input functions; PyAutoGUI not included. Coordinate-based fallback may be proposed later for specific apps with its own ADR. **Consequences:** robust for standard apps; some apps unsupported (LIM-11).
+
+### ADR-011 Elevated helper
+**Decision:** separate `jarvis-elevated` executable launched via `ShellExecuteW runas` per operation; HMAC-signed, nonce-protected request; compiled allowlist; exits after one operation. JARVIS never runs elevated. **Consequences:** UAC prompt every time (intentional); minimal attack surface.
+
+### ADR-012 Phase-order adjustments (Accepted 2026-11-18)
+**Context:** Master prompt orders the background task manager in Phase 15 and memory in Phase 8, but earlier phases need cancellable tasks and persistence. **Decision:** implement task-execution core and DB/migrations in Phase 1; Phase 15 completes the task manager; Phase 8 delivers memory features. Approved by the owner on 2026-11-18 together with the Phase 0 architecture.
+
+### ADR-013 RegisterHotKey
+**Decision:** Win32 `RegisterHotKey` via a `QAbstractNativeEventFilter` on the GUI thread. **Rejected:** `keyboard` package (global low-level hook; privacy and admin concerns). **Consequences:** reliable, no hooks; push-to-talk "hold" detection uses `GetAsyncKeyState` polling at 50 Hz while recording only (no global hook).
+
+### ADR-014 Edge via Playwright, isolated profile
+**Decision:** `chromium.launch_persistent_context(channel="msedge", user_data_dir=<data>/browser_profile, headless=False)`. Never the user's real profile. **Consequences:** no 150 MB browser download; user signs in to sites inside the JARVIS profile manually when needed.
+
+### ADR-015 Piper as subprocess
+**Decision:** Piper (GPL-3.0) runs as a separate process; Windows SAPI is the zero-download fallback; Kokoro evaluated in Phase 9. **Consequences:** license boundary kept clean; small IPC latency.
+
+### ADR-016 Windows OCR
+**Decision:** `Windows.Media.Ocr` through WinRT Python projections; RapidOCR as fallback only if needed. Verify package availability for Python 3.13 in Phase 10. **Consequences:** fast, offline, zero model download; language depends on installed Windows language packs.
+
+### ADR-017 Project root
+**Decision:** Repository root is `M:\Dexter AI\JARVIS` (workspace folder `M:\Dexter AI` was empty; the master prompt's structure starts at `JARVIS/`). M: has 97 GB free, suitable for models in dev.
+
+### ADR-018 Settings and secrets
+**Decision:** pydantic `Settings` schema in `jarvis/core/config.py` is the single source for keys and defaults; user values in `data/settings.toml` written atomically; secrets only in Windows Credential Manager via keyring. **Consequences:** human-readable config; schema migrations via a `version` field and upgrade functions.
+
+### ADR-019 Project interpreter location (Phase 1, 2026-11-18)
+**Context:** uv installs managed Pythons under `%APPDATA%\uv\python`. Processes started from the Claude desktop app (an MSIX-packaged app) have writes to `%APPDATA%` redirected into the app's private package storage, so an interpreter installed there by a development session would not exist for the owner's own terminals, and the `.venv` would point at a path they cannot see. **Decision:** install CPython 3.13 with `UV_PYTHON_INSTALL_DIR=<repo>\.uv\python` (gitignored); `.venv` is created from it. **Consequences:** the environment works identically in Claude sessions and normal terminals; ~100 MB in the project folder on M:; anyone recreating the environment sets that variable before `uv python install` (docs/16 §2). The uv cache stays at its default location (it is only a cache).
+
+### ADR-020 PySide6-Essentials (Phase 2, 2026-11-18)
+**Context:** `pip/uv add pyside6` installs Essentials + Addons + WebEngine + PDF (~650 MB). JARVIS needs QtCore/Gui/Widgets/Svg only; Markdown is rendered by `QTextDocument` (Essentials). **Decision:** depend on `pyside6-essentials` (~209 MB, LGPL-3.0). **Consequences:** smaller install and package; any future need for an Addons module (e.g. QtMultimedia) requires an explicit decision.
+
+### ADR-021 Own icon set (Phase 2)
+**Context:** docs/13 named Lucide; bundling it would add files and a licence notice for a few dozen glyphs. **Decision:** draw ~30 original 24×24 stroke icons in `ui/icons.py`, coloured from tokens at render time (cached per colour). **Consequences:** zero third-party assets; consistent style; adding icons means drawing them.
+
+### ADR-002 addendum (Phase 2)
+The core loop thread is now a daemon thread and aiosqlite's worker thread is marked daemon before it starts. Orderly shutdown is unchanged (`CoreRuntime.stop()` runs hooks, cancels tasks, drains the executor and joins); the change only guarantees that a shutdown cut short cannot leave the process hanging.
+
+### ADR-022 Default models (Phase 3, 2026-11-19)
+**Context:** The feasibility study called for a 3–4 B Q4 Balanced model. The owner approved `qwen3:4b` + `qwen3:1.7b`. Benchmarking showed that `qwen3:4b` now resolves to the **Qwen3-4B-Thinking-2507** weights (registry layer identical to `qwen3:4b-thinking-2507-q4_K_M`):
+- with thinking off, its reasoning leaks into the answer;
+- with thinking on, it spent 300 tokens (24.6 s) reasoning without producing an answer.
+
+**Decision:** Balanced = `qwen3:4b-instruct` (Qwen3-4B-Instruct-2507, 2.50 GB, Apache-2.0), owner-approved swap; Fast = `qwen3:1.7b` (hybrid Qwen3 that honours `think:false`). `qwen3:4b` was removed, and stays in the catalog marked "thinking, not for everyday chat".
+
+**Consequences:**
+- Answers come without reasoning traces.
+- Benchmarks now record `done_reason`, so a model that runs out of tokens instead of answering is visible.
+- Future tag changes are caught by re-benchmarking.
+
+### ADR-023 External vs managed Ollama (Phase 3)
+**Context:** The Ollama installer runs a tray app that starts the server at sign-in on 127.0.0.1:11434.
+
+**Decision:**
+- If a server answers, JARVIS uses it as **external** and never stops it.
+- If none answers and `models.manage_ollama` is on, JARVIS starts a private `ollama serve`. It runs under the Job Object at below-normal priority, with `OLLAMA_NO_CLOUD=1`, one model and one request at a time, models in `models.models_dir`, and a watchdog that restarts it at most 3 times in 5 minutes.
+
+**Consequences:**
+- Works with or without the tray app.
+- With the external server, server-level limits are the app's; JARVIS's resource guard (unload other large models, memory check) still applies per request.
+
+### ADR-024 Chat latency: stable prompt prefix, pre-warm, idle-only background jobs (Phase 4, 2026-11-19)
+**Context:** The first working chat answered in 7–10 s with a warm model. Three causes were measured:
+- the persona was long (~900 tokens) and contained the time to the minute, so Ollama's prompt cache never matched and the whole prefix was re-read each turn (≈53 tokens/s);
+- the auto-title job ran right after each answer on the Fast model; with one model slot, loading it unloaded Balanced, so the next message paid a full reload;
+- a cold model costs ~6 s to load and nothing hid it.
+
+**Decision:**
+- The persona is short (~280 tokens) and contains only the date, so the prefix is byte-identical all day. It states plainly what JARVIS *can* do in chat (long essays, code, the whole conversation) before what it cannot do yet: with only the "cannot" list plus "answer concisely", qwen3:4b-instruct refused a 1 500-word essay, claiming it could not write long-form content or keep context (found by the live GUI stall test).
+- Titles and rolling summaries run only after 15 s without a new turn in that conversation, and ModelManager unloads other models only when free memory would drop below 1.5 GB.
+- Typing in the composer pre-warms the conversation's model as a low-priority `chat.prewarm` task, at most once per 120 s per conversation.
+
+**Consequences:**
+- Warm first token 0.11–0.54 s.
+- Cold start still 6.4–7.5 s, but usually hidden by pre-warm.
+- Titles appear about 15 s after the user stops chatting rather than immediately.
+- Pre-warm keeps the model loaded a little longer than strictly needed; it never loads a model the user has not configured.
+
+### ADR-025 Full CPU speed while an answer streams (Phase 4, 2026-11-19)
+**Context:** The real-model GUI test (1 100 tokens from qwen3:4b-instruct) showed GUI stalls of 113–282 ms, though NFR-PERF-001 allows 100 ms; the same test measured 21 ms on other runs. Profiling showed the Markdown render, about 4 ms on an idle CPU, taking 30–70 ms, with no garbage-collector pauses. The CPU has 6 cores and the model uses 4, so it was not simply CPU starvation. Windows 11 power throttling (EcoQoS) moves a process whose window is not in front onto efficiency cores at low clock speed. With throttling switched off for JARVIS, the same stream's slowest render was 3.9 ms and the longest gap 27 ms, with generation speed unchanged (9.0–9.5 tokens/s).
+
+**Decision:**
+- `ui/power.py` `PowerQoS` asks Windows not to throttle **JARVIS's own process** only while an answer streams. It is reference-counted and keyed by the message being written; the decision goes back to Windows when the last answer finishes, with a safety release on every finished `chat.turn` task and at shutdown.
+- Other programs, including Ollama, are never changed.
+- Also: a message that is not visible (the hidden floating window follows the same conversation) defers its render until shown, and the render interval adapts to 4× the last render's cost (66–400 ms).
+- An above-normal GUI thread priority was tried first. It reduced the stalls (17 → 2) but did not remove them, so it was dropped in favour of this.
+
+**Consequences:**
+- Real-model streaming: longest GUI gap 19–30 ms in repeated runs.
+- Slightly higher power use while an answer is being written (the model already keeps 4 cores busy then); none while idle.
+- Wall-clock budget tests are marked `timing` and `scripts/check.ps1` runs them in a second pass without coverage.
+

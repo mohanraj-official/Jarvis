@@ -1,0 +1,95 @@
+# Changelog
+
+All notable changes are recorded here. Format: date · phase · summary.
+
+## [Unreleased]
+
+### 2026-11-19: Phase 4: Chat and conversation (v0.4.0)
+- **New dependency:** pypdf 7.1.1 (BSD-3) for PDF attachments. No downloads.
+- **New code:**
+  - `contracts/chat.py`; migration `0003_conversations` (conversations, messages with FTS5 search, `tasks.conversation_id`); `data/repos/conversations.py`.
+  - `chat/service.py` `ConversationService`: streaming turns as cancellable `chat.turn` tasks, stop, regenerate, edit-and-resend, per-conversation model profile, auto-titles (Fast model), rolling summaries, search, rename/archive/delete, Markdown export, prompt viewer, pre-warm.
+  - `chat/context.py` (persona + capability honesty + summary + budgeted history), `chat/attachments.py` (text/code/PDF as untrusted content), `chat/prompts/persona.md`.
+  - Settings: new `[chat]` section (temperature, answer length, stream batching, auto-title, attachment limits).
+- **UI:**
+  - Assistant page: conversation list with search and right-click Rename / Export / Archive / Delete; streaming Markdown answers with Copy, Copy code, Regenerate, stats; Edit on the last message; Stop (`Ctrl+.`); attachments; profile switch; prompt viewer (ⓘ); `Ctrl+N` new chat.
+  - Floating window: the same conversation, compact.
+- **Performance (ADR-024):** short date-only persona so Ollama's prompt cache is reused; titles and summaries only after 15 s idle; other models unloaded only when memory is short; model pre-warm while typing. Warm first token went from 7–10 s to 0.11–0.54 s; stop takes 5–8 ms (`docs/06` §0.1).
+- **Fixed:**
+  - GUI stalls of up to 280 ms while the real model streamed. Cause: Windows 11 power throttling of a JARVIS window that is not in front. JARVIS now asks for full speed for its own process only while an answer is being written (ADR-025). Hidden messages no longer re-render, and the render rate adapts to render cost. Longest gap is now 19–30 ms.
+  - A test-suite hang: the 1 100-token live test (~2 min) tripped the 120 s hang detector, whose forced exit crashed with an access violation and left the process frozen. The detector now allows 300 s.
+  - Auto-titles from the Fast model were kebab-case, CamelCase or copied from the answer ("update settings > update windows and driver"). Titles now come from the request only, with one worked example and a JSON schema, and a guard rejects anything that looks copied (fallback: the first words of the message).
+  - The stats line under an answer could not wrap, so long answers were pushed past the window edge. It now has its own line.
+  - The persona made the model refuse long answers ("I cannot generate long-form content"): its list of things JARVIS cannot do yet was read too broadly. It now says first what chat can do; unit and live tests guard it.
+  - `CoreBridge.call` raised inside a Qt slot when a timer fired after the core runtime had stopped (seen with the composer's typing timer). It now reports `E_CANCELLED` through the normal error path; regression test added.
+  - Answers were clipped, code did not wrap, answers had a border, the conversation list scrolled sideways.
+  - The ModelManager's memory guard unloaded the Balanced model to run a title job even with plenty of free memory.
+- **Tooling:** `scripts/check.ps1` runs wall-clock budget tests (marker `timing`) in a second pass without coverage. `StallWatchdog` records when each stall happened.
+- **Tests:** unit (context, attachments, titles, search sanitiser), PowerQoS, integration (`ConversationService` with a scripted provider, 15), UI (chat page, floating window, stop, errors, 1 500-word streaming stall test), and live tests against qwen3:4b-instruct (chat service, real-model GUI stall test).
+
+### 2026-11-19: Phase 3: Local AI model engine (v0.3.0)
+- **Installed (owner-approved):** Ollama 0.40.16 via winget, with its model folder set to `M:\JARVIS-models`. Models qwen3:1.7b (Fast) and qwen3:4b-instruct (Balanced), 3.6 GB in total. qwen3:4b was downloaded, found unsuitable, and deleted (ADR-022).
+- **New dependency:** httpx 0.28.1.
+- **New code:**
+  - `contracts/llm.py`
+  - `brain/`: provider protocol and base, with structured output (one repair retry) and native or JSON-fallback tool calls; loopback-only Ollama provider; test doubles; catalog loader; token budgeting; ModelManager with profiles, resource guard, downloads, delete, benchmarks
+  - `integrations/ollama_runtime.py`: uses an external server or manages a private one (no cloud, 1 model, below-normal priority, watchdog)
+  - `data/repos/models.py` and migration `0002_models`
+  - `config/model_catalog.toml`: 13 models, sizes and licenses verified against the registry
+- **UI:**
+  - Models page (`Ctrl+4`): engine status and start, profiles, catalog cards with license, hardware-fit and benchmark info, download with progress and cancel, benchmark, delete.
+  - The header AI pill shows the real engine state and opens Models.
+- **Scripts:** `scripts/model_tool.py` (status/pull/bench/profile) and `scripts/igpu_experiment.py`.
+- **Measured:**
+  - Balanced 12.7 tokens/s, first token 0.41 s.
+  - Fast 20–26 tokens/s.
+  - The iGPU is 38 % slower than the CPU, so it stays off.
+  - Results are in `docs/06` §0.
+- **Fixed:**
+  - Theme-change handlers called deleted widgets (lambda connections). Now bound-method slots, with a regression test and a static rule.
+  - The benchmark memory sampler missed Ollama's `llama-server` runner and started before the previous model was unloaded.
+  - UI tests could reach the real Ollama. They now always use test doubles.
+- **Tests:** provider protocol (mock transport), catalog and tokens, ModelManager, runtime with a stand-in server process, Models page UI, and a live contract suite (12 passing on real models).
+
+### 2026-11-18: Phase 2: Desktop application shell (v0.2.0)
+- Added PySide6-Essentials 6.12.0 (ADR-020) and pytest-qt 4.5.0.
+- New `jarvis.ui` package:
+  - Design system: tokens for dark/light, generated QSS, original icon set (ADR-021), WCAG AA contrast enforced by tests.
+  - Components: button, icon button, text field/area, toggle, select, card, key hint, status pill, progress row, empty state, banner, toasts, confirm dialog, Markdown view, composer, sidebar, header.
+  - Main window, floating assistant window, system tray, global hotkey via `RegisterHotKey`, `CoreBridge` (GUI ↔ core loop), stall watchdog, shortcut sheet.
+  - Pages: Assistant (true capability status; chat disabled until phases 3–4), Tasks (live list, cancel/pause/resume, details timeline, built-in *System check* task), System Monitor (psutil every 2 s while visible), Settings (tray, start with Windows, theme, hotkey, data folders, log level, watchdog).
+- `python -m jarvis` now starts the desktop app; `--minimized` starts in the tray; `--headless --selftest` unchanged.
+- New: `core/autostart.py` (HKCU Run), `diagnostics.py`, `scripts/ui_snapshots.py`, `scripts/measure_ui.py`.
+- Fixed:
+  - Hotkey log call used a reserved `LogRecord` key, which crashed startup.
+  - Non-ASCII hotkey keys were accepted.
+  - Toasts never auto-dismissed when their window was hidden.
+  - Ctrl+Enter submitted the composer instead of reaching the window.
+  - An unclosed aiosqlite connection or a stuck core thread could block process exit. aiosqlite's worker is now a daemon, the core thread is a daemon, and `Services.close` is bounded and shielded.
+- Tests:
+  - New UI suites: design system, shell, a 10 s responsiveness test, live global-hotkey test, autostart on a test registry key.
+  - New architecture rules: UI goes through the bridge, services never import UI, no reserved log keys.
+  - pytest now dumps stacks and exits if a test hangs for more than 120 s.
+- Measured: cold start 1.4 s, hotkey → window 26 ms, idle 134 MB / 0.1 % CPU, clean shutdown 0.19 s.
+
+### 2026-11-18: Phase 1: Foundation (v0.1.0)
+- Owner approved the Phase 0 architecture and ADR-012; installed uv 0.13.9 (winget, owner-approved) and CPython 3.13.18 into `.uv/python` (ADR-019).
+- Added `pyproject.toml`, `uv.lock` and `.python-version`. Runtime deps: pydantic, tomli-w, aiosqlite, psutil, pywin32. Dev deps: pytest, pytest-asyncio, pytest-cov, ruff.
+- Added `jarvis` package:
+  - `contracts`: errors, tasks, events.
+  - `core`: paths, settings, JSON logging with redaction, event bus, core runtime thread, process supervisor with Windows Job Objects, externals detection, capability registry, single-instance guard, crash handlers.
+  - `data`: aiosqlite database, forward-only migrations with backups and checksums, `0001_foundation`.
+  - `tasks`: manager with validated state machine, priority slots, progress throttling, timeouts, cancellation incl. forced and process-tree kill, pause/resume, interrupted-on-startup.
+- Added `python -m jarvis --headless --selftest`, `scripts/audit_environment.py`, `scripts/check.ps1`.
+- Added the test suite: 319 tests (unit, architecture rules, integration) with all passing.
+- Fixed during testing: second-instance focus message raced the primary's pipe creation (now retried until timeout); headless "running" line was not flushed.
+- Docs updated: 07 (installed versions), 08 (layout/startup), 10 (actual `tasks` schema), 16 (verified setup), 19 (ADR-012 accepted, ADR-019).
+
+### 2026-11-18 — Phase 0: Environment audit and architecture
+- Performed read-only hardware/software audit of the target laptop (Intel Core Ultra 5 322, 16 GB RAM, Intel iGPU + NPU, Windows 11 Home 26300, Python 3.15.2, Git 2.56.1).
+- Found Python 3.15 incompatible with onnxruntime/openvino wheels → selected Python 3.13 via uv (ADR-003/004).
+- Created documentation package: `README.md`, `docs/01`–`docs/19`.
+- Created phase prompts `prompts/00`–`prompts/18`.
+- Created tracking files: `PROJECT_STATUS.md`, `NEXT_STEP.md`, `KNOWN_ISSUES.md`, `IMPLEMENTATION_CHECKLIST.md`, this changelog.
+- Created project folders (`src`, `tests`, `config`, `scripts`, `assets`, `data`, `logs`, `models`) and `.gitignore`.
+- No application code written; no software installed; no system settings changed.

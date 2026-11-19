@@ -1,0 +1,5 @@
+# Line endings: LF for everything (ruff writes LF), CRLF for Windows PowerShell scripts.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.ico binary

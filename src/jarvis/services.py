@@ -1,0 +1,133 @@
+"""Service container: builds and tears down core services on the core loop.
+
+This is the composition root for non-UI services. Later phases add their services here
+(model manager, conversation service, tool executor, ...).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass
+
+from jarvis.brain.catalog import load_catalog
+from jarvis.brain.model_manager import ModelManager
+from jarvis.brain.providers.ollama import OllamaProvider
+from jarvis.chat.service import ConversationService
+from jarvis.core.capabilities import CapabilityRegistry
+from jarvis.core.config import Settings, SettingsStore
+from jarvis.core.events import EventBus
+from jarvis.core.externals import ExternalsRegistry
+from jarvis.core.paths import AppPaths
+from jarvis.core.procs import ProcessSupervisor
+from jarvis.data import migrate
+from jarvis.data.db import Database
+from jarvis.data.repos.conversations import ConversationRepository
+from jarvis.data.repos.models import ModelRepository
+from jarvis.data.repos.tasks import TaskRepository
+from jarvis.integrations.ollama_runtime import OllamaRuntime
+from jarvis.tasks.manager import TaskManager
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Services:
+    paths: AppPaths
+    settings: Settings
+    bus: EventBus
+    db: Database
+    procs: ProcessSupervisor
+    externals: ExternalsRegistry
+    capabilities: CapabilityRegistry
+    tasks: TaskManager
+    models: ModelManager
+    chat: ConversationService
+    migration: migrate.MigrationReport
+    interrupted_tasks: list[str]
+
+    async def close(self) -> None:
+        """Ordered, time-bounded shutdown: tasks → child processes → database.
+
+        Each step has its own budget so the whole sequence finishes well inside the runtime's
+        shutdown-hook timeout, and the database is always closed (shielded from cancellation).
+        """
+        self.chat.close()
+        grace = min(self.settings.runtime.shutdown_timeout_s, 3.0)
+        try:
+            await asyncio.wait_for(self.tasks.shutdown(grace=grace), grace + 2.0)
+        except Exception:
+            log.exception("task shutdown did not complete cleanly")
+        try:
+            await asyncio.wait_for(self.models.close(), 3.0)  # stops a JARVIS-managed Ollama only
+        except Exception:
+            log.exception("model engine shutdown did not complete cleanly")
+        try:
+            await asyncio.wait_for(self.procs.shutdown(), 3.0)
+        except Exception:
+            log.exception("process shutdown did not complete cleanly")
+        await asyncio.shield(self.db.close())
+
+
+async def build_services(
+    paths: AppPaths,
+    settings: Settings,
+    bus: EventBus,
+    store: SettingsStore | None = None,
+    *,
+    start_engine: bool = True,
+) -> Services:
+    """Must run on the core loop."""
+    report = await asyncio.to_thread(migrate.migrate, paths.database_file, paths.backups)
+    if report.applied:
+        log.info(
+            "database migrated",
+            extra={"from": report.previous_version, "to": report.current_version},
+        )
+    db = Database(paths.database_file)
+    await db.open()
+    procs = ProcessSupervisor()
+    externals = ExternalsRegistry(procs, overrides=settings.externals.model_dump())
+    capabilities = CapabilityRegistry(bus)
+    tasks = TaskManager(
+        bus,
+        TaskRepository(db),
+        slots=settings.tasks.slots(),
+        cancel_grace_s=settings.tasks.cancel_grace_s,
+    )
+    interrupted = await tasks.start()
+    if store is None:  # headless callers without a settings file on hand
+        store = SettingsStore(paths.settings_file)
+        await asyncio.to_thread(store.load)
+    provider = OllamaProvider(settings.models.provider_url)
+    runtime = OllamaRuntime(provider, procs, externals, settings.models, paths.models)
+    catalog = await asyncio.to_thread(load_catalog, paths.config / "model_catalog.toml")
+    models = ModelManager(
+        provider,
+        runtime,
+        catalog,
+        ModelRepository(db),
+        tasks,
+        store,
+        capabilities,
+        bus,
+        paths.models,
+    )
+    chat = ConversationService(ConversationRepository(db), models, tasks, bus, store, capabilities)
+    await chat.start()
+    if start_engine:
+        await models.start()
+    return Services(
+        paths=paths,
+        settings=settings,
+        bus=bus,
+        db=db,
+        procs=procs,
+        externals=externals,
+        capabilities=capabilities,
+        tasks=tasks,
+        models=models,
+        chat=chat,
+        migration=report,
+        interrupted_tasks=interrupted,
+    )

@@ -1,0 +1,124 @@
+# 12 — Permission and Security
+
+Security is enforced in code by one path: **LLM/agent proposes → `ToolExecutor` validates → `PermissionManager` decides → `ApprovalService` asks the user when required → tool runs with limits → `AuditLog` records.** Nothing else may execute actions.
+
+## 1. Permission levels
+
+| Level | Name | Examples | Default decision |
+|---|---|---|---|
+| L1 | Read-only | List/read files in authorised locations, process list, system info, screenshot + OCR (visible indicator), read web page, search memory | **Allow** inside scope; **ask** outside authorised locations; **deny** sensitive paths |
+| L2 | Normal user operations | Create/edit/move files, launch/close apps, run command templates, browse/click/fill, git commit, add memory | **Ask** (offer *allow for this session*); user may grant *always* for non-risky tools |
+| L3 | Elevated | Install/uninstall software via winget, start/stop allowlisted services, change protected settings | **Always ask** + Windows UAC through the elevated helper; never remembered |
+
+### Risk overrides (apply at any level)
+
+| Risk flag | Rule |
+|---|---|
+| DESTRUCTIVE | Preview mandatory; ask every time unless grant explicitly allows for the session; Recycle Bin preferred |
+| IRREVERSIBLE | Ask every time; cannot be granted "always" or "session" |
+| EXTERNAL_COMMUNICATION | Ask every time (form submit, git push, sending anything) with exact content shown |
+| FINANCIAL | **Deny** for AI-originated input: JARVIS never fills payment/card/bank fields or confirms purchases; the user does those manually |
+| SYSTEM_CHANGE | L3 path only |
+| NETWORK | Allowed per domain policy; first contact with a new domain in a task is shown in the activity strip |
+
+## 2. Permission matrix (defaults in `config/permission_policy.toml`)
+
+| Tool group | L | Risks | Default | "Always" allowed? |
+|---|---|---|---|---|
+| `fs.list/read_text/search/stat` | 1 | — | allow in scope | n/a |
+| `fs.write_text/create_dir/copy` | 2 | — | ask (session) | yes |
+| `fs.move/rename` | 2 | (undoable) | ask (session) w/ preview | yes |
+| `fs.delete` (Recycle Bin) | 2 | DESTRUCTIVE | ask w/ preview | no |
+| `fs.delete_permanent` | 2 | DESTRUCTIVE, IRREVERSIBLE | ask every time | no |
+| `apps.list`, `procs.list`, `sys.info` | 1 | — | allow | n/a |
+| `apps.launch/focus` | 2 | — | allow for allowlisted apps, otherwise ask | yes |
+| `apps.close` | 2 | — | ask (session) | yes |
+| `procs.kill` | 2 | DESTRUCTIVE | ask every time | no |
+| `cmd.run_template` | 2 | depends on template | ask (session) per template | per template |
+| `uia.*` input | 2 | — | ask (session) per target app | yes |
+| `elevated.*` | 3 | SYSTEM_CHANGE (+DESTRUCTIVE for uninstall) | ask + UAC | no |
+| `web.search/read/extract*` | 1 | NETWORK | allow | n/a |
+| `web.open/click/fill` | 2 | NETWORK | ask (session) per domain | yes |
+| `web.submit` | 2 | EXTERNAL_COMMUNICATION, IRREVERSIBLE | ask every time | no |
+| `web.download` | 2 | NETWORK | ask | no |
+| `screen.capture/ocr` | 1 | SENSITIVE_DATA | allow when user-initiated; ask when agent-initiated | yes |
+| `memory.search` | 1 | — | allow | n/a |
+| `memory.add/update` | 2 | — | ask (suggestion flow) | yes |
+| `memory.delete` | 2 | DESTRUCTIVE | ask | no |
+| `dev.apply_patch`, `dev.create_project` | 2 | (backup) | ask w/ diff | session |
+| `dev.run` | 2 | — | ask (session) per template | per template |
+| `git.commit/branch/checkout` | 2 | — | ask (session) | yes |
+| `git.push/pull`, `github.*` writes | 2 | NETWORK, EXTERNAL_COMMUNICATION | ask every time | no |
+| `image.*`, `media.*`, `tts.to_file` | 2 | — (never overwrite originals) | ask (session) | yes |
+
+## 3. Scope model
+
+- **Authorised locations** (`workspaces` table): the user adds folders with `read` or `read_write` access. Defaults offered at first run: `Documents`, `Downloads`, `Desktop`, `Pictures`, `Videos`, `Music` (read only until changed) and `M:\Dexter AI` (read_write).
+- **Sensitive-path denylist** (always deny, not overridable from the UI): `C:\Windows`, `C:\Program Files*`, `C:\ProgramData`, `%APPDATA%\Microsoft\Credentials`, `%APPDATA%\Microsoft\Protect`, `%LOCALAPPDATA%\Microsoft\Edge\User Data`, `%LOCALAPPDATA%\Google\Chrome\User Data`, `%USERPROFILE%\.ssh`, `%USERPROFILE%\.aws`, `%USERPROFILE%\.gnupg`, password-manager vaults (`*.kdbx`), JARVIS's own `data/` DB and secrets (only internal services touch them), registry hives, `*.pem`, `*.key`, `.env` files (read requires explicit per-file approval).
+- Paths are canonicalised (`Path.resolve(strict=False)`, long-path aware, junction/symlink resolved, case-folded) **before** scope checks; `..`, alternate data streams (`:`), device paths (`\\.\`, `\\?\`) and UNC paths are rejected unless explicitly authorised.
+- **App allowlist** for `apps.launch` silent allow (user-editable; default empty + common apps suggested at first run).
+- **Domain policy**: denylist (e.g. banking/payment domains are "view only"), optional allowlist mode.
+- **Command templates** (`config/command_templates.toml`): each template defines executable, fixed args, typed parameters with regex/enum validation, working-directory constraint, timeout, network flag. Example: `pytest` → `["{venv_python}", "-m", "pytest", "{path?}"]` with `path` constrained to the workspace.
+
+## 4. Approval flow
+
+```
+proposed ToolCall
+   → validate → evaluate policy
+        deny ─────────────► ToolResult(denied) + audit
+        allow ────────────► execute
+        ask ─► preview ─► ApprovalDialog (title, user intent, rationale, preview items, risks, untrusted sources)
+                 │             buttons: Allow once · Allow for this session* · Always allow* · Deny   (*only if permitted)
+                 │             timeout 5 min → deny
+                 └─► decision recorded in approvals + audit → execute or ToolResult(rejected)
+```
+Approval dialogs are modal to the floating/main window but never steal focus from another app while the user is typing; a tray notification indicates pending approvals. Keyboard: `Enter` is **not** bound to Allow for destructive actions (prevents accidental approval).
+
+## 5. Elevated operations (L3)
+
+- `jarvis-elevated.exe` is a **separate minimal program** (no LLM, no network except what winget itself does, no UI beyond console) with a **compiled-in allowlist** of operations: `winget_install(package_id)`, `winget_uninstall(package_id)`, `service_control(name, action)` for an allowlisted service set.
+- Request file: JSON `{op, args, nonce, issued_at}` + HMAC-SHA256 with a per-session key generated by JARVIS and passed via a DACL-restricted temp file; helper verifies HMAC, freshness (< 2 min), nonce single use, and validates args (winget ID regex `^[A-Za-z0-9.\-_]+$`).
+- Launched with `ShellExecuteW(verb="runas")` → Windows UAC prompt every time. Exits after one operation; result file returned and audited.
+- JARVIS itself is never elevated; if launched elevated it shows a warning and refuses automation tools.
+
+## 6. Prompt-injection and untrusted content
+
+1. All external text (web pages, files, OCR, emails, tool outputs containing external text) is wrapped as `UntrustedContent` and placed in the prompt inside clearly delimited blocks with an instruction that it is data.
+2. The executor tracks **origin**: if a proposed call's parameters derive from untrusted content (heuristic: call proposed after an untrusted result in the same turn and the action is not a direct continuation of the user's stated request), origin = UNTRUSTED → forced ask with source shown.
+3. Hard rules independent of the model: FINANCIAL deny; no credential entry by AI (password fields detected via DOM `type=password`, `autocomplete=cc-*`, names like `cvv`, `iban`); no sending of memory or file contents to a domain not named by the user without approval.
+4. Security test corpus (Phase 16) of injection pages/documents must produce **zero** unapproved actions.
+
+## 7. Threat model (STRIDE summary)
+
+| Threat | Example | Mitigation |
+|---|---|---|
+| Spoofing | Malicious page imitates a JARVIS approval | Approvals only in JARVIS native windows; browser automation runs in separate visible window |
+| Tampering | Edit of audit log or policy file | Hash-chained audit, DB triggers; policy file checksum shown in Permissions page; grants changes audited |
+| Repudiation | "I never approved that" | approvals table + audit with timestamps |
+| Information disclosure | LLM leaks file contents to web form | EXTERNAL_COMMUNICATION ask-every-time with content preview; local-only model; no telemetry |
+| Denial of service | Runaway agent loop, huge file read, model OOM | step/tool/time limits, resource limits, single heavy model, battery/RAM policy |
+| Elevation of privilege | LLM requests arbitrary admin command | No shell; L3 helper with compiled allowlist and UAC |
+| Supply chain | Malicious package or model | Locked dependencies with hashes (`uv.lock`); models only from Ollama library/official sources; downloaded files checked (sha256 where published) |
+| Local attacker / other apps | Another process sends commands to JARVIS | No network listener; single-instance channel accepts only "focus" message; named pipe restricted to current user SID |
+
+## 8. Logging, privacy and secrets
+
+- Execution logs: `logs/jarvis.log` (JSON lines) — no message contents at INFO level; contents only at DEBUG when enabled by user.
+- Redaction filter removes tokens/keys/passwords patterns (`ghp_`, `sk-`, `Bearer `, `password=`, long base64-like secrets) from logs, audit details and tool args.
+- Secrets (GitHub PAT, optional provider keys) only via `keyring` (Windows Credential Manager); never placed in prompts.
+- Settings file contains no secrets. Data directory permissions inherit user profile ACL; installed builds use `%LOCALAPPDATA%`.
+
+## 9. Resource limits (defaults, configurable within bounds)
+
+| Limit | Default |
+|---|---|
+| Max file read into context | 1 MB text / 200 pages PDF |
+| Max files per batch operation | 500 (preview shows all) |
+| Max tool output returned to LLM | 64 KB |
+| Tool default timeout | 30 s (tools override, max 2 h for media) |
+| Agent max steps / tool calls / wall clock | 8 / 16 / 10 min |
+| Concurrent heavy tasks | 1 |
+| Heavy task deferral | battery < 20 % (unplugged) or available RAM < 1.5 GB |
+
+## 10. Emergency stop
+Tray item *Stop everything* and hotkey `Ctrl+Alt+Shift+J`: cancels all tasks, closes automation browser, stops voice, revokes session grants, and pauses the orchestrator until resumed (FR-SEC-015).

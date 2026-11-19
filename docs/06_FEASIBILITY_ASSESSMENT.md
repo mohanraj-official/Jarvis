@@ -1,0 +1,159 @@
+# 06 — Feasibility Assessment
+
+Based on [05_HARDWARE_AUDIT.md](05_HARDWARE_AUDIT.md): Intel Core Ultra 5 322 (2P + 4LPE cores), 16 GB shared RAM, integrated Intel Xe3 graphics, Intel NPU, no dedicated GPU, Windows 11 Home, ₹0 budget, local-first.
+
+Estimates below are **engineering estimates** from published model sizes and typical CPU throughput for this class of chip. They are not measurements. Phase 3, 9, 10, 12 and 13 must replace them with benchmarks recorded in `data/benchmarks/` and in this document.
+
+## 0. Measured results (Phase 3, 2026-11-19)
+
+Measured on this laptop with `scripts/model_tool.py bench` and `scripts/igpu_experiment.py`. Setup: Ollama 0.40.16, CPU inference, 4 threads, 4 k context, Q4_K_M, a warm model unless stated. About 2.5–4.6 GB of RAM was free during the runs, with normal apps open.
+
+| Model (profile) | Load (cold) | First token, short prompt | First token, 160-token prompt | Generation | Prompt reading | Peak memory | Answer quality checks |
+|---|---|---|---|---|---|---|---|
+| qwen3:1.7b (Fast) | 1.3–2.4 s | 0.24–0.29 s | 1.4–1.5 s | **20–26 tokens/s** | 115–133 tokens/s | 1.9 GB | one-sentence answer ✓, 3-bullet summary ✓, JSON decision ✓ (1.1–1.5 s) |
+| qwen3:4b-instruct (Balanced) | 2.6 s | 0.41 s | 3.0 s | **12.7 tokens/s** | 53 tokens/s | 3.1 GB | one-sentence answer ✓, 3-bullet summary ✓, JSON decision ✓ (2.3 s) |
+| qwen3:4b, thinking-2507 (rejected) | 3.8 s | n/a | n/a | 11.8 tokens/s | 49 tokens/s | n/a | ✗ reasoning leaked into answers with `think:false`; with `think:true`, 300 tokens / 24.6 s of reasoning and no answer |
+| qwen3:1.7b on the iGPU (Vulkan, experimental) | 5.9 s | 0.32 s | n/a | 16.3 tokens/s (**−38 %**) | 152 tokens/s (+14 %) | 2.1 GB | iGPU slower overall → **stay on CPU** (LIM-21) |
+
+What this means against the earlier estimates (§3.1):
+- **Better than estimated.** The Balanced model generates at about 12–13 tokens/s, against the estimated 6–12. The first token arrives in 0.4 s for short prompts and about 3 s for paragraph-length prompts, comfortably within NFR-PERF-007 (≤ 4 s).
+- **Fast profile.** At about 25 tokens/s it's suitable for titles, routing and quick replies.
+- **Category A confirmed** for chat, summarisation and structured decisions with 1.7–4 B models.
+- **Not yet measured.** 7–8 B "Quality" models are still estimated (category B) and will be benchmarked if one is downloaded.
+
+### 0.1 Chat latency (Phase 4, 2026-11-19)
+Measured through the full chat path (`ConversationService` → ModelManager → Ollama), `tests/integration/test_chat_live.py` and `tests/ui/test_chat_ui.py::test_live_gui_responsive_while_real_model_streams`, Balanced = qwen3:4b-instruct:
+
+| Situation | First token | Notes |
+|---|---|---|
+| Cold (no model loaded; includes loading 2.5 GB from disk) | 6.4–7.5 s | Pre-warm on typing hides most of this: the model starts loading while the user writes |
+| Warm, first message of a conversation | 0.11 s | persona prefix already in Ollama's prompt cache (0.56 s the first time after the persona text changes) |
+| Warm, follow-up with history | 0.51–0.54 s | |
+| Stop → answer marked cancelled | 5–8 ms | |
+| Generation through the app | 12.9–14.0 tokens/s (9.0–9.5 tokens/s for a 1 100-token essay while the GUI rendered it; longest GUI gap 19–30 ms with ADR-025, up to 280 ms without it) | close to the raw benchmark |
+
+Before the Phase 4 fixes (ADR-024) the first token took 7–10 s even when warm: a ~900-token persona with a per-minute timestamp defeated the prompt cache, and title jobs loaded the Fast model between turns, unloading Balanced. SC-01 / NFR-PERF-007 (≤ 4 s warm) is met; a cold start does not meet 4 s and relies on pre-warm.
+
+## 1. Categories
+
+| Code | Meaning |
+|---|---|
+| **A** | Practical on this laptop |
+| **B** | Possible with reduced model size, quality or speed |
+| **C** | Needs optional external hardware or an online service (never required) |
+| **D** | Not realistically achievable under zero-cost / local-only constraints |
+
+## 2. Memory budget (target, with normal apps open)
+
+| Component | Budget | Notes |
+|---|---|---|
+| Windows + user's apps | 7–9 GB | Observed ~11.8 GB in use at audit, including browser |
+| JARVIS UI + core | ≤ 400 MB | NFR-PERF-004 |
+| Resident LLM | ≤ 3.5 GB | ≈ 3–4 B parameters at Q4_K_M with 4–8 K context |
+| STT model | ≤ 600 MB | faster-whisper `base`/`small` int8 |
+| TTS | ≤ 200 MB | Piper medium voice |
+| **Rule** | Only one "heavy" model (LLM ≥ 7 B, VLM, diffusion) may be resident at once | Enforced by Model Manager (FR-BRN-009) |
+
+## 3. Feature-by-feature classification
+
+### 3.1 Text intelligence
+
+| Feature | Cat. | Recommended approach | Expected performance (estimate) |
+|---|---|---|---|
+| Chat, Q&A, summarisation | **A** | 3–4 B instruction model, Q4 (e.g. Qwen-family 3–4 B, Llama 3.2 3 B, Gemma 4 B, Phi-mini class) via Ollama | ~6–12 tokens/s generation on CPU; first token 1–4 s for short prompts |
+| Tool selection / intent routing | **A** | Same model with JSON-schema constrained output; small 1–2 B model optional as router | < 2 s for routing decisions |
+| Multi-step planning | **B** | 3–4 B models plan short tasks (≤ 5 steps) acceptably; longer plans need a 7–8 B model ("Quality mode") | 7–8 B Q4: ~2–5 tokens/s, ~5 GB RAM; usable for occasional, not interactive, use |
+| Coding assistance | **B** | Coder-tuned 7 B Q4 in Quality mode; 3 B coder for quick edits | Good for snippets, explanations, small refactors; weak for large multi-file reasoning |
+| Long documents (> 30 pages) | **B** | Chunked map-reduce summarisation, FTS retrieval | Minutes, runs as background task |
+| Frontier-level reasoning | **C** | Optional free-tier online provider, disabled by default, never required | — |
+
+### 3.2 Voice
+
+| Feature | Cat. | Approach |
+|---|---|---|
+| Speech-to-text (commands, dictation) | **A** | faster-whisper `base.en`/`small` int8 on CPU; Silero VAD (bundled in faster-whisper) |
+| Text-to-speech | **A** | Piper (fast on CPU, real-time factor < 0.3 expected); Windows SAPI fallback with zero download |
+| Wake word "Hey Jarvis" | **A** | openWakeWord ships a pretrained "hey jarvis" model; ~1–3 % CPU continuous (to be measured) |
+| Barge-in / interruption | **A** | Stop TTS playback on VAD speech start |
+| Fully natural, low-latency duplex conversation | **B** | Expected end-to-end turn latency 3–8 s with a 3–4 B LLM; not phone-call-natural |
+| Voice cloning | **D** | Excluded (quality and ethics) |
+
+### 3.3 Desktop, system and browser automation
+
+| Feature | Cat. | Approach |
+|---|---|---|
+| Tray, global hotkey, notifications | **A** | Qt `QSystemTrayIcon`, Win32 `RegisterHotKey` |
+| Process/app control, file operations, disk/CPU/RAM info | **A** | psutil, pathlib, pywin32 |
+| Windows UI Automation (click buttons in apps) | **A/B** | pywinauto UIA backend; works for standard Win32/WinUI apps, unreliable for custom-drawn apps |
+| Browser automation (navigate, extract, fill forms) | **A** | Playwright with the already-installed Microsoft Edge channel, isolated profile |
+| LLM-driven autonomous multi-step web agent | **B** | Works for short, structured tasks with plan + verification; small models make mistakes, so each irreversible step needs confirmation |
+| Elevated operations | **A** | Separate UAC-elevated helper per operation |
+
+### 3.4 Memory
+
+| Feature | Cat. | Approach |
+|---|---|---|
+| Conversation history, notes, preferences, export | **A** | SQLite |
+| Keyword search | **A** | SQLite FTS5 (verified available) |
+| Semantic search | **B** | Small embedding model via Ollama (e.g. ~140–300 MB nomic/mxbai/bge class) + `sqlite-vec` or brute-force cosine; only if FTS proves insufficient (ADR-009) |
+
+### 3.5 Vision and screen understanding
+
+| Feature | Cat. | Approach |
+|---|---|---|
+| Screenshot capture | **A** | `mss` |
+| OCR of screen/documents | **A** | Windows built-in OCR (`Windows.Media.Ocr` via WinRT) — free, fast; RapidOCR (ONNX) fallback |
+| Image/screen understanding (describe, answer questions) | **B** | Small VLM (≈ 2–4 B, e.g. Gemma/Qwen-VL/Moondream class) via Ollama: expected 15–60 s per image on CPU |
+| Real-time screen agent (continuous) | **D** | Too slow on this hardware |
+
+### 3.6 Image generation and processing
+
+| Feature | Cat. | Approach |
+|---|---|---|
+| Convert, resize, crop, enhance (classic) | **A** | Pillow |
+| Background removal | **A** | rembg-style U²-Net / ISNet ONNX model (~40–170 MB), 2–10 s/image |
+| Upscaling (2×) | **B** | Small Real-ESRGAN ONNX/NCNN models; slow on CPU (10–60 s) |
+| Text-to-image | **B (experimental)** | Distilled SD-class models (LCM / Turbo, 512 px, 1–4 steps) via OpenVINO on CPU/iGPU: expected 20–120 s per image; SDXL-size models: several minutes and ~7–10 GB RAM → effectively **D** while user works |
+| ComfyUI integration | **B/C** | Supported as an *optional external* backend if the user installs it; not bundled |
+| FLUX-class / modern large image models | **D** | RAM and compute exceed the machine |
+
+### 3.7 Audio
+
+| Feature | Cat. | Approach |
+|---|---|---|
+| Transcription of files | **A** | faster-whisper, background task (≈ 0.3–1× real time with `small` int8, estimate) |
+| Summarisation of audio | **A** | Transcribe → LLM summarise |
+| Conversion, trimming, normalising | **A** | FFmpeg |
+| Speech synthesis to file | **A** | Piper |
+| Sound effects / music generation | **D** (listed as experimental research only) | MusicGen-small-class models run far slower than real time on this CPU and most weights are non-commercial |
+
+### 3.8 Video
+
+| Feature | Cat. | Approach |
+|---|---|---|
+| Convert, trim, extract audio, thumbnails, merge | **A** | FFmpeg subprocess |
+| Subtitle generation (SRT/VTT) | **A** | FFmpeg → faster-whisper → SRT |
+| Video summarisation | **B** | Transcript summary (A) + sampled keyframes through VLM (slow) |
+| Image-to-video, text-to-video | **D** | Requires high-VRAM GPUs; not offered locally. May be documented as an optional external service (C) only |
+
+## 4. Summary matrix
+
+| Domain | Category |
+|---|---|
+| Text intelligence | A (3–4 B), B (7–8 B / complex planning) |
+| Image understanding | B |
+| Image generation | B-experimental (small distilled models), D (large models) |
+| Image processing | A |
+| Audio processing | A |
+| Audio generation (speech) | A |
+| Audio generation (music/sfx) | D |
+| Video processing | A |
+| Video generation | D |
+
+## 5. Rules derived from this assessment
+
+1. Default model profile = **"Balanced"**: one 3–4 B Q4 chat model. "Quality" profile (7–8 B) is opt-in with an on-screen speed warning.
+2. Never download two models concurrently; show size, RAM need and license before every download (FR-BRN-010).
+3. All CPU-heavy inference runs with a configurable thread cap (default: 4 of 6 cores) and at *below-normal* process priority so the laptop remains usable (NFR-PERF-006).
+4. Features in category D are shown in the UI as **"Not supported on this hardware"**, never as hidden or broken buttons.
+5. Re-run this assessment after Phase 3 benchmarks and record measured numbers here.

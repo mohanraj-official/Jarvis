@@ -1,0 +1,195 @@
+# Curated model catalog (single source of truth for models JARVIS offers to download).
+#
+# Verified 2026-11-19 against the Ollama registry (registry.ollama.ai manifests):
+#   size_bytes  = exact sum of the model's layers (download size)
+#   license     = from the license layer shipped with the model
+# ram_mb is an ESTIMATE (download size + runtime/KV-cache overhead at 4k context); the
+# Models page shows it as approximate and benchmarks record the measured value.
+# license_kind: "open" (Apache/MIT), "custom" (own terms, free for personal use),
+#               "non_commercial" (research/non-commercial only — flagged in the UI).
+
+catalog_version = "2026-11-19"
+
+[[models]]
+tag = "qwen3:1.7b"
+title = "Qwen3 1.7B"
+profile = "fast"
+params = "1.7B"
+quant = "Q4_K_M"
+size_bytes = 1_360_000_000
+ram_mb = 2300
+license = "Apache-2.0"
+license_kind = "open"
+capabilities = ["completion", "tools", "thinking"]
+notes = "Quick replies, titles, routing. Thinking is disabled by JARVIS for speed."
+recommended = true
+
+[[models]]
+tag = "gemma3:1b"
+title = "Gemma 3 1B"
+profile = "fast"
+params = "1B"
+quant = "Q4_K_M"
+size_bytes = 810_000_000
+ram_mb = 1600
+license = "Gemma Terms of Use"
+license_kind = "custom"
+capabilities = ["completion"]
+notes = "Smallest option; no native tool calling."
+recommended = false
+
+[[models]]
+tag = "qwen3:4b-instruct"
+title = "Qwen3 4B Instruct (2507)"
+profile = "balanced"
+params = "4B"
+quant = "Q4_K_M"
+size_bytes = 2_500_000_000
+ram_mb = 3600
+license = "Apache-2.0"
+license_kind = "open"
+capabilities = ["completion", "tools"]
+notes = "Default everyday model: answers directly (no reasoning trace), native tool calling."
+recommended = true
+
+[[models]]
+tag = "qwen3:4b"
+title = "Qwen3 4B Thinking (2507)"
+profile = "balanced"
+params = "4B"
+quant = "Q4_K_M"
+size_bytes = 2_500_000_000
+ram_mb = 3600
+license = "Apache-2.0"
+license_kind = "open"
+capabilities = ["completion", "tools", "thinking"]
+notes = "Always reasons before answering (verified 2026-11-19: 'qwen3:4b' = thinking-2507 weights). ~25 s+ per answer here; leaks reasoning if thinking is off. Not for everyday chat."
+recommended = false
+
+[[models]]
+tag = "phi4-mini:3.8b"
+title = "Phi-4 mini 3.8B"
+profile = "balanced"
+params = "3.8B"
+quant = "Q4_K_M"
+size_bytes = 2_490_000_000
+ram_mb = 3600
+license = "MIT"
+license_kind = "open"
+capabilities = ["completion", "tools"]
+notes = "Microsoft; strong at maths and reasoning."
+recommended = false
+
+[[models]]
+tag = "granite4:micro"
+title = "Granite 4 Micro (3B)"
+profile = "balanced"
+params = "3B"
+quant = "Q4_K_M"
+size_bytes = 2_100_000_000
+ram_mb = 3200
+license = "Apache-2.0"
+license_kind = "open"
+capabilities = ["completion", "tools"]
+notes = "IBM; tuned for instruction following and tool use."
+recommended = false
+
+[[models]]
+tag = "llama3.2:3b"
+title = "Llama 3.2 3B"
+profile = "balanced"
+params = "3B"
+quant = "Q4_K_M"
+size_bytes = 2_020_000_000
+ram_mb = 3100
+license = "Llama 3.2 Community License"
+license_kind = "custom"
+capabilities = ["completion", "tools"]
+notes = "Meta; custom license with usage restrictions."
+recommended = false
+
+[[models]]
+tag = "qwen3.5:4b"
+title = "Qwen3.5 4B"
+profile = "balanced"
+params = "4B"
+quant = "Q4_K_M"
+size_bytes = 3_320_000_000
+ram_mb = 4600
+license = "Apache-2.0"
+license_kind = "open"
+capabilities = ["completion", "tools", "vision"]
+notes = "Newer generation, also reads images; larger and slower than Qwen3 4B."
+recommended = false
+
+[[models]]
+tag = "qwen3:8b"
+title = "Qwen3 8B"
+profile = "quality"
+params = "8B"
+quant = "Q4_K_M"
+size_bytes = 5_230_000_000
+ram_mb = 6800
+license = "Apache-2.0"
+license_kind = "open"
+capabilities = ["completion", "tools", "thinking"]
+notes = "Noticeably better answers, roughly half the speed. Close other apps first."
+recommended = false
+
+[[models]]
+tag = "qwen2.5-coder:7b"
+title = "Qwen2.5 Coder 7B"
+profile = "quality"
+params = "7B"
+quant = "Q4_K_M"
+size_bytes = 4_680_000_000
+ram_mb = 6200
+license = "Apache-2.0"
+license_kind = "open"
+capabilities = ["completion", "tools"]
+notes = "Specialised for code (used by the dev agent, phase 11)."
+recommended = false
+
+[[models]]
+tag = "qwen3-vl:2b"
+title = "Qwen3-VL 2B"
+profile = "vision"
+params = "2B"
+quant = "Q4_K_M"
+size_bytes = 1_890_000_000
+ram_mb = 3000
+license = "Apache-2.0"
+license_kind = "open"
+capabilities = ["completion", "vision"]
+notes = "Image and screen understanding (phase 10). Expect tens of seconds per image."
+recommended = false
+
+[[models]]
+tag = "gemma3:4b"
+title = "Gemma 3 4B"
+profile = "vision"
+params = "4B"
+quant = "Q4_K_M"
+size_bytes = 3_350_000_000
+ram_mb = 4600
+license = "Gemma Terms of Use"
+license_kind = "custom"
+capabilities = ["completion", "vision"]
+notes = "Text and images; no native tool calling."
+recommended = false
+
+[[models]]
+tag = "nomic-embed-text:latest"
+title = "Nomic Embed Text"
+profile = "embedding"
+params = "137M"
+quant = "F16"
+size_bytes = 270_000_000
+ram_mb = 600
+license = "Apache-2.0"
+license_kind = "open"
+capabilities = ["embedding"]
+notes = "Only needed if semantic memory search is enabled (ADR-009 gate, phase 8)."
+recommended = false
+
+# Deliberately not offered: qwen2.5-coder:3b — Qwen RESEARCH license (non-commercial).

@@ -1,0 +1,45 @@
+# 18 — Known Limitations
+
+Limitations known at Phase 0. Runtime bugs go to `KNOWN_ISSUES.md`; this file covers structural constraints.
+
+## 1. Hardware-imposed
+
+| ID | Limitation | Impact | Mitigation / option |
+|---|---|---|---|
+| LIM-01 | No dedicated GPU; 2 performance cores | LLM answers are slower than cloud assistants; 7–8 B models ~2–5 tok/s (estimate) | Balanced 3–4 B default; Quality profile opt-in; benchmark in Ph3 |
+| LIM-02 | 16 GB shared RAM, ~3.8 GB free at audit | Only one heavy model at a time; heavy features compete with the user's browser | Resource guard, unload on idle, RAM-based deferral |
+| LIM-03 | Small local models make reasoning/tool-selection mistakes | Multi-step automation may need retries or clarification | Explicit plans, verification, confirmations; scripted tests separate logic from model quality |
+| LIM-04 | Image generation on CPU/iGPU is slow and low-resolution | Text-to-image is experimental (minutes, 512 px) | Optional ComfyUI/external hardware (category C) |
+| LIM-05 | Video generation, music generation not feasible | Category D | Shown as unsupported |
+| LIM-06 | VLM image understanding 15–60 s per image (estimate) | Not real-time | OCR first; VLM on demand |
+| LIM-07 | iGPU/NPU acceleration unproven for our stack | May provide no speed-up | Benchmarked as experimental (OpenVINO, Ollama `OLLAMA_IGPU_ENABLE`/Vulkan) |
+| LIM-08 | Battery operation reduces performance | Slower inference, heavy tasks deferred | Battery policy |
+
+## 2. Platform and software
+
+| ID | Limitation | Notes |
+|---|---|---|
+| LIM-09 | System Python 3.15 unsupported by onnxruntime/openvino wheels | Project uses Python 3.13 via uv |
+| LIM-10 | Windows 11 Home: no Group Policy/Sandbox | Policies implemented in JARVIS itself |
+| LIM-11 | UI Automation does not work on every app (custom-drawn, games, some Electron apps, elevated windows) | UIPI blocks a normal-user process from automating elevated windows |
+| LIM-12 | Windows OCR language packs | Only installed OCR languages are available |
+| LIM-13 | Websites change and may block automation (captchas, bot detection) | JARVIS does not bypass CAPTCHAs/bot detection; hands control to user |
+| LIM-14 | Free web search without API keys relies on HTML result pages | Can break or be rate-limited; parser isolated for maintenance |
+| LIM-15 | Ollama model availability and names change over time | Catalog verified at Phase 3 and editable |
+| LIM-20 | The Ollama tray app's own *Model location* setting overrides `OLLAMA_MODELS`, and its settings API rejects other programs | JARVIS cannot change where the Ollama app stores models. The owner sets it once in Ollama's Settings (done: `M:\JARVIS-models`) |
+| LIM-21 | Ollama drops the integrated GPU by default ("dropping integrated GPU"); all inference runs on the CPU | `OLLAMA_IGPU_ENABLE` is offered as an experimental setting for a JARVIS-managed server; see the benchmark notes in docs/06 |
+| LIM-22 | When the Ollama app (external server) is running, JARVIS cannot enforce one-model-at-a-time at the server level | The ModelManager unloads other large models before loading a profile's model (resource guard) |
+
+## 3. Licensing
+
+| ID | Limitation |
+|---|---|
+| LIM-16 | openWakeWord pretrained models are CC BY-NC-SA 4.0 — fine for personal use; not for commercial distribution |
+| LIM-17 | Piper is GPL-3.0 — kept as a separate executable; redistribution of a bundled build must comply with GPL for that component |
+| LIM-18 | Some model families (Llama, Gemma) have custom licenses with use restrictions — recorded per model |
+| LIM-19 | "JARVIS" name/icon may conflict with trademarks if distributed publicly — personal use only unless renamed |
+
+## 4. Deliberate exclusions (safety)
+- JARVIS never enters passwords, payment or banking details, never completes purchases, never bypasses CAPTCHAs, never sends messages/submits forms without confirmation.
+- No arbitrary shell execution by the model.
+- No permanent administrator mode.

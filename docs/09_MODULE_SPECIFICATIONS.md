@@ -1,0 +1,277 @@
+# 09 — Module Specifications
+
+One section per module. Each lists: responsibilities, public interface (Python signatures, async unless noted), dependencies, configuration, failure behaviour, and requirement coverage. Contracts referenced here are defined in [11_AGENT_AND_TOOL_CONTRACTS.md](11_AGENT_AND_TOOL_CONTRACTS.md).
+
+---
+
+## M01 Foundation (`jarvis.core`, `jarvis.data`, `jarvis.tasks` core) — Phase 1
+
+**Responsibilities:** paths, settings, logging, runtime thread, event bus, process supervision, externals lookup, capability registry, DB + migrations, minimal task manager, single instance, crash handling.
+
+```python
+# core/paths.py
+class AppPaths(BaseModel): root: Path; data: Path; logs: Path; models: Path; config: Path; temp: Path
+def resolve_paths(env: Mapping[str,str] | None = None) -> AppPaths      # sync
+
+# core/config.py
+class Settings(BaseModel): general: GeneralSettings; ui: UISettings; models: ModelSettings; voice: VoiceSettings; ...
+class SettingsStore:                       # sync API, thread-safe
+    def load(self) -> Settings; def save(self, s: Settings) -> None; def update(self, patch: dict) -> Settings
+
+# core/events.py
+class Event(BaseModel): topic: str; ts: datetime; payload: dict
+class EventBus:
+    def subscribe(self, topic_glob: str, handler: Callable[[Event], Awaitable[None] | None]) -> Unsubscribe
+    def publish(self, topic: str, payload: BaseModel | dict) -> None      # thread-safe
+
+# core/runtime.py
+class CoreRuntime:
+    def start(self) -> None; def stop(self, timeout: float = 5) -> None
+    def submit(self, coro: Coroutine) -> concurrent.futures.Future
+
+# core/procs.py
+class ProcessSupervisor:
+    async def run(self, argv: list[str], *, cwd: Path|None, timeout: float, env: dict|None,
+                  priority: Priority = "below_normal", on_line: Callable[[str],None]|None) -> ProcResult
+    async def start_service(self, name: str, argv: list[str], ...) -> ManagedProcess
+    async def kill_tree(self, pid: int) -> None
+
+# tasks/manager.py (core subset)
+class TaskManager:
+    async def submit(self, spec: TaskSpec, fn: TaskFn) -> TaskHandle
+    async def cancel(self, task_id: str) -> None
+    def get(self, task_id: str) -> TaskSnapshot
+```
+**Failure behaviour:** corrupt settings → backup `settings.toml.bak-<ts>`, defaults, warning event. Migration failure → restore backup, show blocking error dialog with log path.
+**Covers:** FR-FND-001…013, FR-TSK-001 (partial).
+
+---
+
+## M02 Desktop shell (`jarvis.ui`) — Phase 2
+
+**Responsibilities:** main window, floating assistant, tray, hotkey, notifications, theme + component library, settings page, system monitor page, page registry driven by `CapabilityRegistry`.
+
+```python
+class CoreBridge(QObject):
+    event = Signal(object)                    # Event
+    def call(self, fn: Callable[..., Awaitable[T]], *a, **kw) -> QFuture-like (on_done callback in GUI thread)
+    def resolve_approval(self, approval_id: str, decision: ApprovalDecision) -> None
+class HotkeyManager(QAbstractNativeEventFilter):
+    def register(self, id: str, combo: str, cb: Callable[[], None]) -> RegistrationResult
+class PageRegistry: def register(self, page: PageSpec) -> None   # id, title, icon, factory, capability
+```
+**Components (ui/components):** `Button(variant=primary|secondary|ghost|danger)`, `IconButton`, `TextField`, `TextArea`, `Toggle`, `Select`, `Card`, `StatusPill`, `ProgressRow`, `EmptyState`, `InlineError`, `Toast`, `ConfirmDialog`, `ApprovalDialog`, `DiffView` (Ph11), `MarkdownView`, `SidebarNav`, `HeaderBar`, `KeyHint`.
+**Failure behaviour:** hotkey registration failure → toast + settings link; tray unavailable → keep window visible.
+**Covers:** FR-UI-001…015.
+
+---
+
+## M03 AI model engine (`jarvis.brain`) — Phase 3
+
+```python
+class LLMProvider(Protocol):
+    id: str
+    async def health(self) -> ProviderHealth
+    async def list_models(self) -> list[ModelInfo]
+    async def chat(self, req: ChatRequest) -> ChatResponse
+    def stream(self, req: ChatRequest) -> AsyncIterator[ChatChunk]          # cancellable
+    async def structured(self, req: ChatRequest, schema: type[M]) -> M      # validate + 1 repair retry
+    async def embed(self, model: str, texts: list[str]) -> list[list[float]]
+    async def pull(self, model: str) -> AsyncIterator[PullProgress]
+    async def delete(self, model: str) -> None
+    async def unload(self, model: str) -> None
+
+class ModelManager:
+    def profile(self, name: ProfileName) -> ModelProfile          # Fast/Balanced/Quality/Vision/Embedding
+    async def ensure_ready(self, profile: ProfileName) -> ModelInfo  # enforces single heavy model rule
+    async def download(self, catalog_id: str) -> TaskHandle          # disk check, one at a time
+    async def benchmark(self, model: str) -> BenchmarkResult
+```
+`ChatRequest`: messages (role, content, images?, tool_call_id?), tools (JSON schemas), options (temperature, num_ctx, num_thread, keep_alive), format (JSON schema | None).
+**Ollama runtime manager:** detect exe; if not running and setting `manage_ollama=true`, start `ollama serve` via `ProcessSupervisor` with env `OLLAMA_HOST=127.0.0.1:11434`, `OLLAMA_MODELS=<models>/ollama`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`; low priority.
+**Failure behaviour:** provider down → `E_UNAVAILABLE` with actionable message; OOM/500 → suggest Fast profile.
+**Covers:** FR-BRN-001…013.
+
+**As implemented (Phase 3):**
+- **Contracts:** `contracts/llm.py`.
+- **Providers:** `brain/providers/base.py` holds the `LLMProvider` protocol plus `ProviderBase` with generic `chat`, `structured` (schema in `format`, one repair retry) and `tool_call` (native, or a JSON-plan fallback that drops unknown tools). `brain/providers/ollama.py` is the loopback-only provider; `brain/providers/fake.py` has the test doubles `FakeProvider` and `FakeRuntime`.
+- **Runtime:** `integrations/ollama_runtime.py`. It also sets `OLLAMA_NO_CLOUD=1` and `OLLAMA_KEEP_ALIVE`, and `OLLAMA_IGPU_ENABLE` when experimental iGPU is on, and records the server's device-selection lines.
+- **Catalog:** `config/model_catalog.toml` loaded by `brain/catalog.py`.
+- **ModelManager:** `brain/model_manager.py` (`refresh`, `set_profile`, `ensure_ready`, `build_request`/`stream`/`chat`/`structured`, `download`, `delete`, `benchmark`).
+- **Other code:** `brain/tokens.py`, `data/repos/models.py`, migration `0002_models`, `ui/pages/models.py`.
+- **Scripts:** `scripts/model_tool.py` (status/pull/bench/profile from the CLI) and `scripts/igpu_experiment.py`.
+- `think` is sent as `false` only to models with the `thinking` capability.
+- When the server is external (Ollama app), the model folder is the app's own setting, and JARVIS reports it that way rather than guessing.
+
+---
+
+## M04 Chat (`jarvis.chat`) — Phase 4
+
+```python
+class ConversationService:
+    async def create(self, title: str | None = None) -> Conversation
+    async def send(self, conversation_id: str, text: str, attachments: list[Path] = []) -> str  # returns assistant message id; streams via events
+    async def stop(self, conversation_id: str) -> None
+    async def regenerate(self, message_id: str) -> str
+    async def list(self, query: str | None, limit: int, offset: int) -> list[ConversationSummary]
+    async def rename / archive / delete / export_markdown(...)
+class ContextBuilder:
+    async def build(self, conversation_id: str, profile: ModelProfile) -> list[ChatMessage]  # budgeted
+```
+Events: `chat.message.created`, `chat.token`, `chat.message.completed`, `chat.error`.
+**Covers:** FR-CHT-001…009.
+
+**As implemented (Phase 4):**
+- **Service:** `chat/service.py` `ConversationService`:
+  - conversations: `create`, `get`, `list(query)` (FTS5 search over titles and message text), `messages`, `rename`, `archive`, `delete`, `set_profile`, `export_markdown`;
+  - turns: `send`, `stop`, `regenerate` (old answer kept as *superseded*), `edit_last` (edit-and-resend), `prewarm`, `prompt_view`, `is_busy`.
+  - Each turn is a `chat.turn` task (resource `llm`, priority 80) so it shows in Tasks and can be cancelled. One turn per conversation at a time (`E_CONFLICT` otherwise).
+  - Tokens are published as `chat.token` batches every `chat.stream_batch_ms` (50 ms); the final text is written once at the end, or as `cancelled`/`error` with whatever was produced.
+  - Titles (Fast model) and rolling summaries run only after `IDLE_DELAY_S` (15 s) without a new turn, so they never hold the single model slot while the user is chatting (ADR-024).
+  - Pre-warm: typing in the composer loads the conversation's model at low priority, at most once per 120 s per conversation (ADR-024).
+- **Context:** `chat/context.py` `build_context` (a function, not a class): short persona (~280 tokens, date-only so the prompt prefix is stable all day and Ollama's prompt cache is reused), an honest list of what JARVIS cannot do yet (from the capability registry), the rolling summary, then the newest messages that fit in 75 % of `num_ctx` (25 % kept for the answer). The newest message is always kept, truncated if needed. Errored/empty answers are skipped; stopped answers are marked as such.
+- **Attachments:** `chat/attachments.py`: text/code (UTF-8 or UTF-16, binary rejected) and PDF via `pypdf` (text layer only; scans are reported as having no text). Size limit `chat.max_attachment_mb`, `chat.max_pdf_pages`, `chat.max_input_chars`. Images are refused with "arrives in phase 10". Content is wrapped in `<untrusted_content source="file:…">` with any spoofed closing delimiter neutralised.
+- **Storage:** migration `0003_conversations` (see docs/10 §Phase 4), `data/repos/conversations.py`.
+- **UI:** `ui/components/chat_view.py` (`ConversationView`, `MessageWidget`), `ui/components/composer.py`, `ui/pages/assistant.py` (conversation list with search and rename/export/archive/delete, prompt viewer), `ui/floating.py` (compact view of the same conversation).
+- **Events:** `chat.message.created`, `chat.token`, `chat.message.completed`, `chat.error`, `chat.conversation.updated`, `chat.conversation.deleted`.
+- **Not yet:** user instructions from memory (FR-CHT-007's memory part arrives with Phase 8); image attachments (Phase 10).
+
+---
+
+## M05 Permissions & tool engine (`jarvis.security`, `jarvis.tools`) — Phase 5
+
+```python
+class ToolRegistry: def register(self, tool: Tool) -> None; def get(self, name) -> Tool; def specs(self, allow: list[str]) -> list[ToolSpec]
+class ToolExecutor:
+    async def execute(self, call: ToolCall, ctx: ExecutionContext) -> ToolResult
+class PermissionManager:
+    def evaluate(self, spec: ToolSpec, args: BaseModel, ctx: ExecutionContext) -> PolicyDecision  # allow | ask | deny + reasons
+class ApprovalService:
+    async def request(self, req: ApprovalRequest, timeout: float = 300) -> ApprovalDecision
+class AuditLog:
+    async def append(self, entry: AuditEntry) -> str; async def verify(self) -> AuditVerification
+class PathGuard:
+    def check(self, path: Path, access: Literal["read","write","delete"]) -> PathCheck
+```
+**Covers:** FR-SEC-001…010, 013, 014.
+
+---
+
+## M06 Windows system agent (`tools/builtin/{fs,apps,procs,sysinfo,uia,shell_templates}`, `security/elevation`) — Phase 6
+
+Tools (name · level · risk): `fs.list` L1 · `fs.read_text` L1 · `fs.search` L1 · `fs.stat` L1 · `fs.write_text` L2 · `fs.create_dir` L2 · `fs.copy` L2 · `fs.move` L2 (undo) · `fs.rename` L2 (undo) · `fs.delete` L2 destructive (recycle bin) · `fs.delete_permanent` L2 destructive+irreversible · `apps.list` L1 · `apps.launch` L2 · `apps.focus` L2 · `apps.close` L2 · `procs.list` L1 · `procs.kill` L2 destructive · `sys.info` L1 · `sys.open_path` L2 · `sys.open_url` L2 network · `cmd.run_template` L2 · `uia.list_windows` L1 · `uia.inspect` L1 · `uia.click` L2 · `uia.type_text` L2 · `elevated.winget_install` L3 · `elevated.winget_uninstall` L3 destructive · `elevated.service_control` L3.
+**Covers:** FR-SYS-001…012, FR-SEC-011.
+
+---
+
+## M07 Browser automation (`integrations/browser.py`, `tools/builtin/web.py`) — Phase 7
+
+```python
+class BrowserService:
+    async def ensure_started(self, headed: bool = True) -> None   # Edge channel, persistent context at data/browser_profile
+    async def close(self) -> None
+```
+Tools: `web.search` L1 network · `web.open` L2 network · `web.read` L1 · `web.extract_links` L1 · `web.extract_table` L1 · `web.screenshot` L1 · `web.click` L2 · `web.fill` L2 · `web.submit` L2 irreversible+external_communication · `web.download` L2 network.
+All page text returned as `UntrustedContent(source_url, text)`.
+**Covers:** FR-WEB-001…008.
+
+---
+
+## M08 Memory (`jarvis.memory`) — Phase 8
+
+```python
+class MemoryService:
+    async def add(self, item: MemoryCreate, *, source: MemorySource) -> MemoryItem
+    async def suggest(self, item: MemoryCreate) -> Suggestion          # requires user acceptance
+    async def update / delete / get / list(...)
+    async def search(self, query: str, kinds: set[MemoryKind] | None, limit: int = 10) -> list[SearchHit]
+    async def relevant_for_prompt(self, text: str, budget_tokens: int) -> list[MemoryItem]
+    async def export(self, dest: Path) -> Path; async def delete_all(self) -> None
+class DocumentIndexer: async def index_folder(self, path: Path) -> TaskHandle
+```
+Tools: `memory.search` L1 · `memory.add` L2 · `memory.update` L2 · `memory.delete` L2 destructive.
+**Covers:** FR-MEM-001…008.
+
+---
+
+## M09 Voice (`jarvis.voice`) — Phase 9
+
+State machine: `OFF → IDLE(listening for wake word | PTT ready) → RECORDING → TRANSCRIBING → THINKING → SPEAKING → IDLE`; any → `OFF` via kill switch.
+```python
+class VoiceService:
+    async def enable(self) / disable(self); async def push_to_talk(self, pressed: bool)
+    async def speak(self, text: str) -> None; async def stop_speaking(self) -> None
+class STTClient: async def transcribe(self, pcm16: bytes, sample_rate: int, lang: str|None) -> Transcript  # worker process
+class TTSEngine(Protocol): async def synthesize(self, text: str) -> AudioBuffer
+```
+**Covers:** FR-VOI-001…010.
+
+---
+
+## M10 Screen & vision (`jarvis.vision`) — Phase 10
+
+Tools: `screen.capture` L1 (visible indicator) · `screen.ocr` L1 · `image.describe` L1 · `screen.what_is_here` L1.
+**Covers:** FR-VIS-001…005.
+
+---
+
+## M11 Software development agent (`jarvis.dev`) — Phase 11
+
+```python
+class DevWorkspaceService:
+    async def register(self, path: Path, name: str) -> Workspace
+    async def overview(self, ws_id: str) -> CodebaseOverview
+    async def propose_patch(self, ws_id: str, diff: str) -> PatchProposal   # validated unified diff
+    async def apply_patch(self, proposal_id: str) -> PatchResult           # after approval; backup
+```
+Tools: `dev.overview` L1 · `dev.read_files` L1 · `dev.search_code` L1 · `dev.propose_patch` L1 · `dev.apply_patch` L2 · `dev.create_project` L2 · `dev.run` L2 (template) · `git.status/diff/log` L1 · `git.add/commit/branch/checkout` L2 · `git.push/pull` L2 network+external · `github.*` L2 network+external (optional).
+**Covers:** FR-DEV-001…010.
+
+---
+
+## M12 Image (`jarvis.media.image`) — Phase 12
+
+Tools: `image.convert` L2 · `image.resize` L2 · `image.enhance` L2 · `image.remove_background` L2 · `image.upscale` L2 (P2) · `image.generate` L2 experimental.
+Outputs never overwrite originals (suffix `-jarvis` or chosen folder).
+**Covers:** FR-IMG-001…007.
+
+---
+
+## M13 Audio & video (`jarvis.media.av`) — Phase 13
+
+Tools: `media.probe` L1 · `media.convert` L2 · `media.trim` L2 · `media.extract_audio` L2 · `media.thumbnail` L2 · `media.concat` L2 · `media.transcribe` L2 · `media.subtitles` L2 · `media.summarize` L1 · `audio.normalize` L2 · `tts.to_file` L2.
+FFmpeg progress via `-progress pipe:1 -nostats`.
+**Covers:** FR-MED-001…008.
+
+---
+
+## M14 Orchestration (`jarvis.agents`) — Phase 14
+
+```python
+class Orchestrator:
+    async def handle(self, request: UserRequest) -> AgentResult
+class Agent:
+    spec: AgentSpec
+    async def run(self, req: AgentRequest, ctx: RunContext) -> AgentResult
+class Planner: async def plan(self, goal: str, ctx: RunContext) -> Plan
+```
+Loop: decide → (plan approval) → step: tool call(s) → observe → verify → next; limits: `max_steps` (default 8), `max_tool_calls` (16), wall-clock (10 min), repeated-call detection.
+**Covers:** FR-ORC-001…007.
+
+---
+
+## M15 Background task manager (`jarvis.tasks`) — Phase 15
+
+Adds: persistent queue, resource classes (`llm`, `cpu_heavy`, `io`, `browser`, `elevated`), priority, pause/resume protocol, checkpoint/resume, notifications, resource policy (battery/RAM), Tasks page.
+**Covers:** FR-TSK-001…007.
+
+---
+
+## M16 Security hardening — Phase 16
+Prompt-injection suite, emergency stop, license/dependency audit, audit verification UI, fuzzing of tool argument validation, threat-model review. **Covers:** FR-SEC-012, 015, 016.
+
+## M17 Integration & E2E — Phase 17
+Scenario tests SC-01…SC-20 (automated where feasible, scripted manual otherwise).
+
+## M18 Packaging — Phase 18
+**Covers:** FR-PKG-001…005.

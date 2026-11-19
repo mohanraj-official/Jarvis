@@ -1,0 +1,90 @@
+[project]
+name = "jarvis"
+version = "0.4.0"
+description = "JARVIS — local-first personal AI operating assistant for Windows"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+license = { text = "Proprietary (personal project)" }
+dependencies = [
+    "pydantic>=2.9",
+    "tomli-w>=1.0",
+    "aiosqlite>=0.20",
+    "psutil>=7.0",
+    "pywin32>=310; sys_platform == 'win32'",
+    "pyside6-essentials>=6.10",
+    "httpx>=0.28",
+    "pypdf>=5.0",
+]
+
+[project.scripts]
+jarvis = "jarvis.app:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "pytest-cov>=6.0",
+    "pytest-qt>=4.4",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+default-groups = ["dev"]
+# uv cache (C:) and project (M:) are on different volumes, so hardlinks are impossible.
+link-mode = "copy"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+extend-exclude = [".uv", "docs", "prompts", "*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF", "SIM", "PTH"]
+ignore = [
+    "S101",   # assert is fine in tests and invariants
+    "ASYNC109", # explicit `timeout=` parameters are part of our async APIs by design
+    "S603",   # subprocess without shell — we always pass argv lists; reviewed in procs.py
+    "RUF001", "RUF002", "RUF003",  # unicode punctuation in docs/strings is intentional
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PTH", "B011", "E501"]  # test data lines may be long
+"scripts/**" = ["S", "T20", "E501"]
+# Data tables (stylesheet template, SVG paths) read better unwrapped.
+"src/jarvis/ui/theme/qss.py" = ["E501"]
+"src/jarvis/ui/icons.py" = ["E501"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# A hung test dumps every thread's stack and fails the run instead of stalling it.
+faulthandler_timeout = 300  # live model tests stream 1 000+ tokens at ~10 tokens/s (~2 min)
+faulthandler_exit_on_timeout = true
+markers = [
+    "unit: pure logic",
+    "integration: real local resources (SQLite, subprocesses)",
+    "ui: needs Qt",
+    "live_ollama: needs Ollama running and a model",
+    "live_browser: needs Edge via Playwright",
+    "live_audio: needs microphone/speakers (opt-in)",
+    "live_ffmpeg: needs FFmpeg",
+    "manual: scripted manual check",
+    "slow: takes more than 10 s",
+    "timing: asserts a wall-clock budget; run without coverage (scripts/check.ps1 does)",
+]
+
+[tool.coverage.run]
+source = ["jarvis"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false

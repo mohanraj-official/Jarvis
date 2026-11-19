@@ -1,0 +1,96 @@
+# 16 — Installation Guide
+
+Status: **§2 verified on the target laptop on 2026-11-18 (Phase 1).** Later sections are executed in the phase noted, with owner approval for every install.
+
+## 1. Requirements
+- Windows 11 x64, 16 GB RAM recommended (8 GB minimum with the Fast profile), ~10 GB free disk for app + one LLM + voice models.
+- Internet only for initial downloads.
+
+## 2. Development setup (Phase 1)
+
+```powershell
+# 1. Install uv (Python & dependency manager) — free, MIT/Apache-2.0
+winget install --id astral-sh.uv -e
+```
+```powershell
+# 2. Open a new terminal, go to the project
+cd "M:\Dexter AI\JARVIS"
+```
+```powershell
+# 3. Install Python 3.13 for this project only (does not affect the system Python 3.15).
+#    It is stored inside the project (.uv\python, gitignored) — see ADR-019.
+$env:UV_PYTHON_INSTALL_DIR = "M:\Dexter AI\JARVIS\.uv\python"
+uv python install 3.13
+```
+```powershell
+# 4. Create the venv and install locked dependencies (core + dev groups)
+uv sync
+```
+```powershell
+# 5. Verify
+uv run python -c "import sys; print(sys.version)"
+uv run pytest -q
+```
+```powershell
+# 6. Foundation self-test (Phase 1) — prints a JSON summary, exit code 0 = healthy
+uv run python -m jarvis --headless --selftest
+```
+```powershell
+# 7. Full quality check (lint + format + tests with coverage)
+powershell -ExecutionPolicy Bypass -File scripts\check.ps1
+```
+```powershell
+# 8. Read-only environment audit -> data\environment.json
+uv run python scripts/audit_environment.py
+```
+```powershell
+# 9. Start the desktop app (Phase 2+). Add --minimized to start in the tray.
+uv run python -m jarvis
+```
+```powershell
+# 10. Measure startup, idle cost, hotkey latency and shutdown on this machine
+uv run python scripts/measure_ui.py
+```
+
+Verified versions (2026-11-18): uv 0.13.9 · CPython 3.13.18 · pydantic 2.14.3 · aiosqlite 0.22.1 · psutil 7.2.2 · pywin32 312 · tomli-w 1.2.0 · pytest 9.2.0 · pytest-asyncio 1.5.0 · pytest-cov 7.1.0 · ruff 0.17.5. Exact pins: `uv.lock`.
+
+**Fallback without uv:** install Python 3.13 from python.org or `winget install Python.Python.3.13`, then `py -3.13 -m venv .venv` and `.venv\Scripts\pip install -e .[dev]` (no lockfile guarantees).
+
+## 3. Optional feature groups
+```powershell
+uv sync --extra voice      # Phase 9: faster-whisper, sounddevice, openwakeword, onnxruntime
+uv sync --extra browser    # Phase 7: playwright
+uv sync --extra vision     # Phase 10: mss, winrt OCR projections
+uv sync --extra media      # Phase 12/13: Pillow extras, onnxruntime models
+uv sync --extra imagegen   # Phase 12 experimental: openvino, openvino-genai
+```
+(Exact extras are defined in `pyproject.toml`; this list is updated when they are added.)
+
+## 4. External components
+
+| Component | Phase | Install | Notes |
+|---|---|---|---|
+| Ollama | 3 | `winget install --id Ollama.Ollama -e` (verified 0.40.16, ~3.2 GB) | The installer starts the Ollama tray app and adds it to Startup. JARVIS uses that server as **external** and never stops it. **Model folder:** the tray app's own *Settings → Model location* wins over the `OLLAMA_MODELS` environment variable; on this laptop it is set to `M:\JARVIS-models`. If no server is running, JARVIS starts a private one (`models.models_dir`, cloud features off). |
+| First models | 3 | Models page → Download (shows size/RAM/license first), or `uv run python scripts/model_tool.py pull qwen3:4b qwen3:1.7b` | qwen3:4b 2.50 GB + qwen3:1.7b 1.36 GB |
+| Playwright driver | 7 | Installed with the Python package; uses preinstalled **Microsoft Edge** (`channel="msedge"`) — no browser download | |
+| FFmpeg | 13 | `winget install --id Gyan.FFmpeg -e` | Or set path in Settings |
+| Piper + voice | 9 | Downloaded by JARVIS Voice page (shows size/license) | Stored in `<models>\piper` |
+| faster-whisper model | 9 | Downloaded on first use (Voice page) | Stored in `<models>\whisper` |
+| Git | — | Already installed | |
+| GitHub token | 11 (optional) | User creates a fine-grained PAT; JARVIS stores it in Windows Credential Manager | Never required |
+
+## 5. First run
+1. JARVIS creates `data/`, `logs/`, `models/` (dev) or `%LOCALAPPDATA%\JARVIS` (installed).
+2. Onboarding: choose authorised folders, hotkey, start-with-Windows, theme.
+3. Model Manager shows Ollama status and recommends the Balanced model for this hardware.
+
+## 6. Installed build (Phase 18)
+Per-user installer `JARVIS-Setup-<version>.exe` (Inno Setup) → `%LOCALAPPDATA%\Programs\JARVIS`; no admin rights required. Uninstall keeps user data unless "Remove my data" is ticked.
+
+## 7. Troubleshooting (to be extended per phase)
+| Symptom | Check |
+|---|---|
+| Hotkey does nothing | Another app owns the combo → Settings → Hotkeys shows conflict |
+| "Ollama not running" | Models page → Start runtime; or run `ollama serve` |
+| Very slow answers | Switch to Fast profile; close memory-heavy apps; check System Monitor |
+| No microphone | Windows Settings → Privacy & security → Microphone → allow desktop apps |

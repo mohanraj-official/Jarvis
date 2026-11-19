@@ -1,0 +1,288 @@
+# Implementation Checklist
+
+Tracks every requirement ID from `docs/03` and `docs/04`. Status vocabulary: **Planned** · **Implemented & tested** · **Implemented, not fully tested** · **Experimental** · **Unavailable (hardware)** · **Blocked** · **Deferred**.
+Evidence = test name, manual record (`tests/manual/phaseNN.md`) or measurement. A row may move to *Implemented & tested* only with evidence.
+
+Last updated: 2026-11-19 (Phase 3 complete).
+
+
+## FND — Foundation (Phase 1)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-FND-001 | Project uses a single `pyproject.toml` with a lockfile (`uv.lock`) and optional dependency groups | P0 | 1 | Implemented & tested | `pyproject.toml` + `uv.lock`; `uv sync` (manual M1-03) |
+| FR-FND-002 | Python 3.13 x64 virtual environment managed by uv | P0 | 1 | Implemented & tested | CPython 3.13.18 in `.venv` (M1-02); `test_audit_writes_environment_json` asserts 3.13 |
+| FR-FND-003 | Central path resolution (`jarvis.core.paths`) for data, logs, models, config | P0 | 1 | Implemented & tested | `core/paths.py`; `tests/unit/test_paths_and_ids.py` |
+| FR-FND-004 | Typed settings schema (pydantic) persisted to `data/settings.toml` with validation and defaults | P0 | 1 | Implemented & tested | `core/config.py`; `tests/unit/test_config.py` (corrupt/invalid/atomic/listeners); `test_corrupt_settings_still_start` |
+| FR-FND-005 | Structured logging (JSON lines file + console) with rotation and secret redaction | P0 | 1 | Implemented & tested | `core/logging.py`, `core/redact.py`; `tests/unit/test_redaction_and_logging.py` |
+| FR-FND-006 | Core runtime: one asyncio loop on a dedicated core thread with start/stop lifecycle | P0 | 1 | Implemented & tested | `core/runtime.py`; `test_runtime_start_submit_stop`, `test_shutdown_hooks_run_in_reverse_and_tasks_are_cancelled` |
+| FR-FND-007 | Typed in-process event bus (publish/subscribe) usable from core and UI bridge | P0 | 1 | Implemented & tested | `core/events.py`; `tests/unit/test_events_and_capabilities.py` (glob, unsubscribe, isolation, cross-thread order) |
+| FR-FND-008 | Minimal task runner: submit, progress, cancel, timeout, states per [14](docs/14_TASK_EXECUTION_DESIGN.md) | P0 | 1 | Implemented & tested | `tasks/`; `tests/integration/test_task_manager.py` (cancel < 1 s, timeout, forced cancel, tree kill), `test_task_logic.py` |
+| FR-FND-009 | SQLite database layer with forward-only numbered migrations and pre-migration backup | P0 | 1 | Implemented & tested | `data/migrate.py`, `data/db.py`; `tests/integration/test_migrations_and_db.py` (backup, restore, checksum refusal) |
+| FR-FND-010 | Environment audit script writes `data/environment.json` | P1 | 1 | Implemented & tested | `scripts/audit_environment.py`; `test_audit_writes_environment_json` (< 30 s; actual ~1.5 s) |
+| FR-FND-011 | Single-instance guard (second launch focuses the first) | P0 | 1 | Implemented & tested | `core/single_instance.py`; `test_single_instance_and_focus_message`, `test_pipe_ignores_other_messages`, `test_second_instance_exits_zero` |
+| FR-FND-012 | Test infrastructure: pytest, pytest-asyncio, pytest-qt, coverage, ruff | P0 | 1 | Implemented & tested | `scripts/check.ps1`: ruff PASS, format PASS, 319 tests passed (pytest-qt deferred to Ph2, see docs/07 §1.1) |
+| FR-FND-013 | Crash handler logs unhandled exceptions from all threads and shows a safe error dialog | P0 | 1 | Implemented & tested | `core/crash.py` + loop handler; `test_thread_crash_is_logged_with_trace_id`, `test_loop_exception_handler_publishes_app_state`, `test_unexpected_exception_gets_trace_id` |
+
+## UI — Desktop application (Phase 2, extended by later phases)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-UI-001 | Main window with sidebar navigation, header (model/task status), content area | P0 | 2 | Implemented & tested | `ui/app_window.py`; `test_window_shows_only_implemented_pages`; cold start to UI ready 1.4 s (`scripts/measure_ui.py`) |
+| FR-UI-002 | Design system: tokens (color, spacing, type, radius, motion) and reusable components | P0 | 2 | Implemented & tested | `ui/theme/*`, `ui/components/*`; `tests/ui/test_design_system.py` (no colour literals, QSS uses palette only, WCAG AA) |
+| FR-UI-003 | Dark theme (default) and light theme, switchable at runtime | P1 | 2 | Implemented & tested | `test_theme_switch_via_settings` (runtime switch, persisted) |
+| FR-UI-004 | System tray icon with menu: Open, Floating assistant, Pause listening, Turn off JARVIS | P0 | 2 | Implemented, not fully tested | `ui/tray.py`: Open / Floating assistant / Turn off JARVIS + state icon. Not shown yet: *Pause listening* (Ph9), *Stop everything* (Ph16). Owner tray check pending (`tests/manual/phase02.md` M2-03) |
+| FR-UI-005 | Global hotkey (default `Ctrl+Alt+J`, configurable) toggles floating assistant | P0 | 2 | Implemented & tested | `ui/hotkey.py` (RegisterHotKey); `test_live_global_hotkey_fires_and_conflicts_are_reported`; hotkey→window 26 ms |
+| FR-UI-006 | Floating assistant window: compact chat, always-on-top optional, `Esc` hides | P0 | 2 | Implemented & tested | `ui/floating.py`; `test_floating_window_toggle_and_escape` |
+| FR-UI-007 | Minimise/close-to-tray behaviour configurable | P0 | 2 | Implemented & tested | `test_close_hides_to_tray_or_quits` |
+| FR-UI-008 | Navigation shows only implemented pages; capabilities registry drives visibility | P0 | 2 | Implemented & tested | `ui/page_registry.py` + capabilities; `test_window_shows_only_implemented_pages` |
+| FR-UI-009 | Toast/inline notification component and Windows notifications | P0 | 2 | Implemented, not fully tested | Toasts: `test_toasts_stack_and_errors_persist`, `test_failed_task_produces_toast`. Windows tray notifications are wired but only checked manually (M2-04) |
+| FR-UI-010 | Settings page (general, appearance, hotkey, startup, data location) bound to settings schema | P0 | 2 | Implemented & tested | `ui/pages/settings.py`; theme/hotkey/close-to-tray/log level/watchdog/autostart; `test_invalid_hotkey_is_rejected_inline`, `test_theme_switch_via_settings` |
+| FR-UI-011 | Empty, loading and error states for every page | P0 | 2 | Implemented, not fully tested | Empty/loading/error states on all four pages; reviewed in screenshots `tests/manual/screenshots/` |
+| FR-UI-012 | Keyboard accessibility: tab order, focus rings, shortcuts list (`Ctrl+/`) | P1 | 2 | Implemented, not fully tested | Ctrl+1/2/3/, and Ctrl+/ (`test_keyboard_navigation_shortcuts`), focus rings, accessible names; full keyboard walk-through pending (M2-06) |
+| FR-UI-013 | Start with Windows option (per-user Run key, no admin) | P1 | 2 | Implemented, not fully tested | `core/autostart.py` (HKCU Run); `test_autostart_round_trip_on_a_test_key`; real toggle + sign-in check pending (M2-05) |
+| FR-UI-014 | System Monitor page (CPU, RAM, disk, JARVIS process, model memory) | P1 | 2 | Implemented & tested | `ui/pages/system_monitor.py`; `test_system_monitor_samples_real_values` (stops polling when hidden) |
+| FR-UI-015 | DPI-correct rendering at 100/125/150 % | P0 | 2 | Implemented, not fully tested | High-DPI PassThrough; renders at 125 % reviewed; on-screen check at your 125 % display pending (M2-02) |
+
+## BRN — AI model engine (Phase 3)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-BRN-001 | `LLMProvider` abstraction (chat, stream, structured output, tool calling, embeddings, list/pull/delete models, health) | P0 | 3 | Implemented & tested | `brain/providers/base.py` + `ollama.py`; contract suite `tests/contract/test_provider.py`: fake + live on qwen3:1.7b and qwen3:4b-instruct (12 live passed) |
+| FR-BRN-002 | Ollama provider using its local HTTP API (`127.0.0.1:11434`) via httpx | P0 | 3 | Implemented & tested | Loopback-only enforced (`ensure_loopback`, `trust_env=False`); `test_remote_hosts_refused` |
+| FR-BRN-003 | Ollama lifecycle detection: not installed / installed-not-running / running; can start `ollama serve` as a managed child | P0 | 3 | Implemented & tested | `integrations/ollama_runtime.py`; `tests/integration/test_ollama_runtime.py` (managed start/stop/env, external never stopped, not installed, crash on start) |
+| FR-BRN-004 | Model profiles: Fast, Balanced (default), Quality, Vision, Embedding — mapped to concrete model tags in settings | P0 | 3 | Implemented & tested | Profiles in settings; `set_profile` validates capability; `test_profile_validation`, `test_request_options_and_think_flag` |
+| FR-BRN-005 | Streaming token generation with cancellation | P0 | 3 | Implemented & tested | `test_stream_cancellation_is_fast` < 1 s, live on both models |
+| FR-BRN-006 | Structured output via JSON schema with validation and one repair retry | P0 | 3 | Implemented & tested | JSON-schema `format` + 1 repair retry; `test_structured_repairs_once_then_fails`; live structured passes; benchmark JSON case valid on both models |
+| FR-BRN-007 | Native tool-calling support when model supports it, JSON-schema fallback otherwise | P0 | 3 | Implemented & tested | Native tools (live: get_weather called) + JSON-plan fallback (`test_tool_call_fallback_uses_json_plan_and_drops_unknown_tools`) |
+| FR-BRN-008 | Context window management: token estimation, truncation strategy, summarise-older-turns | P0 | 3 | Implemented & tested | `brain/tokens.py` + `chat/context.py` budgeting (25 % kept for the answer, newest message always kept); rolling summaries: `test_context_order_and_budget`, `test_oversized_newest_message_is_kept_truncated`, `test_summary_replaces_covered_history`, `test_long_conversation_gets_summarised` |
+| FR-BRN-009 | Resource guard: only one heavy model resident; `keep_alive` control; unload on idle (default 10 min) | P0 | 3 | Implemented & tested | keep_alive 10m, unload of other large models, memory check; `test_single_heavy_model_rule`, `test_memory_guard` |
+| FR-BRN-010 | Model Manager page: catalog entries with size, RAM need, license, category; download with progress, cancel, verify; delete | P0 | 3 | Implemented & tested | Models page + `download/delete`: disk check, one at a time, progress, cancel, verify; `test_downloads_run_one_at_a_time`, `test_download_cancel`, UI `test_download_shows_progress_and_installs`; 3 real downloads |
+| FR-BRN-011 | Benchmark command measuring tokens/s, first-token latency, RAM for installed models | P1 | 3 | Implemented & tested | `run_benchmark` (load, first token, tok/s, prompt tok/s, peak RSS, done_reason, JSON check); results in `docs/06` §0 |
+| FR-BRN-012 | Inference thread cap and below-normal priority for model runner | P1 | 3 | Implemented & tested | num_thread=4 default (setting); managed server below-normal priority (runtime test) |
+| FR-BRN-013 | Optional online provider interface (disabled by default, no key required for core) | P2 | 3 | Planned | Provider protocol allows it; no online provider implemented (none required) |
+
+## CHT — Chat and conversation (Phase 4)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-CHT-001 | Conversation view with streaming Markdown rendering (code blocks with copy) | P0 | 4 | Implemented & tested | `test_send_streams_and_renders_markdown` (Markdown, code-block copy, not clipped); live `test_live_answer_follow_up_title_and_stop` |
+| FR-CHT-002 | Message input: multiline, `Enter` send, `Shift+Enter` newline, history recall | P0 | 4 | Implemented & tested | `test_send_streams_and_renders_markdown` (Enter sends), `test_up_arrow_recalls_last_message`; Shift+Enter via `TextArea` (Phase 2 tests) |
+| FR-CHT-003 | Stop generation button; regenerate; edit-and-resend last user message | P0 | 4 | Implemented & tested | `test_stop_button_cancels`; `test_stop_keeps_partial_answer`, `test_regenerate_and_edit_supersede`, `test_busy_conversation_rejects_second_message`; live stop 5–8 ms |
+| FR-CHT-004 | Conversations persisted (create, rename, archive, delete, search by title/content) | P0 | 4 | Implemented & tested | `test_search_list_archive_delete_export`, `test_renamed_title_is_never_overwritten`, `test_interrupted_stream_marked_cancelled_on_start` (restart); conversation list UI |
+| FR-CHT-005 | Attachments: text/code/PDF/image files (size-limited) added to context via read-only tools | P1 | 4 | Implemented & tested (text, code, PDF); images Planned (Phase 10) | `test_read_text_attachment_and_limits`, `test_read_pdf_with_and_without_text`, `test_attachments_are_wrapped_as_untrusted_and_spoofing_neutralised`, `test_attachment_reaches_prompt_as_untrusted` |
+| FR-CHT-006 | Current model indicator and quick profile switch in the composer | P0 | 4 | Implemented & tested | `test_chat_enabled_when_engine_ready` (model label); `test_profile_switch_per_conversation` |
+| FR-CHT-007 | System prompt assembly from persona + user instructions (MEM) + context | P1 | 4 | Implemented & tested (persona + context); memory instructions Planned (Phase 8) | `test_persona_is_honest_and_stable_within_a_day`, `test_context_order_and_budget`, `test_summary_replaces_covered_history`, `test_long_conversation_gets_summarised` |
+| FR-CHT-008 | Error messages for provider unavailable/timeouts with retry action | P0 | 4 | Implemented & tested | `test_error_answer_offers_models_page`, `test_provider_error_is_recorded_and_published`, `test_chat_unavailable_without_engine`; Regenerate acts as retry |
+| FR-CHT-009 | Export conversation as Markdown | P2 | 4 | Implemented & tested | `test_search_list_archive_delete_export` |
+
+## SEC — Permissions, tools and security (Phases 5 and 16)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-SEC-001 | Tool registry with typed specs (name, schemas, level, risk flags, timeout) | P0 | 5 | Planned | — |
+| FR-SEC-002 | Central `ToolExecutor` is the only path to run tools (validate → authorise → approve → execute → audit) | P0 | 5 | Planned | — |
+| FR-SEC-003 | `PermissionManager` evaluates level, risk, scope (paths/apps/domains), policy and grants | P0 | 5 | Planned | — |
+| FR-SEC-004 | Approval flow with preview, "allow once / for this session / always (where permitted) / deny" | P0 | 5 | Planned | — |
+| FR-SEC-005 | Authorised-locations model (workspaces) and sensitive-path denylist | P0 | 5 | Planned | — |
+| FR-SEC-006 | Audit log (append-only, hash-chained) of every tool call and decision | P0 | 5 | Planned | — |
+| FR-SEC-007 | Timeouts and cancellation enforced for every tool | P0 | 5 | Planned | — |
+| FR-SEC-008 | Permissions dashboard: view/revoke grants, policy, recent decisions | P0 | 5 | Planned | — |
+| FR-SEC-009 | Activity Logs page: searchable audit/tool history | P0 | 5 | Planned | — |
+| FR-SEC-010 | No arbitrary shell tool; command execution only via allowlisted command templates | P0 | 5 | Planned | — |
+| FR-SEC-011 | Elevated helper: separate process launched with UAC per request, fixed operation allowlist, signed request | P0 | 6 | Planned | — |
+| FR-SEC-012 | Prompt-injection defences: untrusted-content tagging, no tool calls derived solely from untrusted content without user confirmation | P0 | 16 | Planned | — |
+| FR-SEC-013 | Secrets in Windows Credential Manager via keyring; never in logs, DB or prompts | P0 | 5 | Planned | — |
+| FR-SEC-014 | Resource limits per tool (max file size, max files per batch, max output bytes) | P0 | 5 | Planned | — |
+| FR-SEC-015 | Emergency stop: one action cancels all tasks and pauses automation | P0 | 16 | Planned | — |
+| FR-SEC-016 | Dependency and license audit script | P1 | 16 | Planned | — |
+
+## SYS — Windows system agent (Phase 6)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-SYS-001 | List/search installed and running applications | P0 | 6 | Planned | — |
+| FR-SYS-002 | Launch applications (allowlist + Start-menu resolution), focus, close gracefully | P0 | 6 | Planned | — |
+| FR-SYS-003 | Process inspection (CPU, RAM, path) | P0 | 6 | Planned | — |
+| FR-SYS-004 | File tools: list, read (text, size-capped), search, stat, create, write, append, copy, move, rename, mkdir | P0 | 6 | Planned | — |
+| FR-SYS-005 | Delete via Recycle Bin by default; permanent delete only with explicit confirmation | P0 | 6 | Planned | — |
+| FR-SYS-006 | Batch operations with preview and undo journal (moves/renames/copies) | P1 | 6 | Planned | — |
+| FR-SYS-007 | System info: CPU, RAM, disks, battery, network status | P0 | 6 | Planned | — |
+| FR-SYS-008 | Approved command templates (e.g. `git status`, `python -m pytest`) with argument validation | P0 | 6 | Planned | — |
+| FR-SYS-009 | UI Automation: list windows, inspect control tree, click/type into named controls | P1 | 6 | Planned | — |
+| FR-SYS-010 | Permitted settings: volume, brightness, dark/light mode, default power plan query | P2 | 6 | Planned | — |
+| FR-SYS-011 | Elevated operations via helper: winget install/uninstall by package ID, service start/stop from allowlist | P1 | 6 | Planned | — |
+| FR-SYS-012 | Open file/folder/URL with default handler (URL only http/https) | P0 | 6 | Planned | — |
+
+## WEB — Browser automation (Phase 7)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-WEB-001 | Playwright session using installed Edge (`msedge` channel) with isolated JARVIS profile | P0 | 7 | Planned | — |
+| FR-WEB-002 | Navigate, read page text, extract links/tables, screenshot | P0 | 7 | Planned | — |
+| FR-WEB-003 | Web search via a free, key-less method (search-engine HTML page through the browser) with result parsing | P0 | 7 | Planned | — |
+| FR-WEB-004 | Form filling from provided data with field mapping preview | P1 | 7 | Planned | — |
+| FR-WEB-005 | File downloads to `Downloads\JARVIS` with confirmation, size display and type checks | P1 | 7 | Planned | — |
+| FR-WEB-006 | Domain policy: allow/deny lists; block payment/credential fields from AI input | P0 | 7 | Planned | — |
+| FR-WEB-007 | Multi-step browser workflows with step verification (expected selector/text) | P1 | 7 | Planned | — |
+| FR-WEB-008 | Visible (headed) mode by default for transparency; headless optional | P0 | 7 | Planned | — |
+
+## MEM — Personal memory (Phase 8)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-MEM-001 | Memory items: preference, instruction, fact, note, project — CRUD | P0 | 8 | Planned | — |
+| FR-MEM-002 | FTS5 search over memories, messages and indexed documents | P0 | 8 | Planned | — |
+| FR-MEM-003 | Assistant-suggested memories require user acceptance (default) | P0 | 8 | Planned | — |
+| FR-MEM-004 | Relevant memory retrieval injected into prompts with source attribution | P0 | 8 | Planned | — |
+| FR-MEM-005 | Projects: name, root path, notes; acts as authorised workspace candidate | P0 | 8 | Planned | — |
+| FR-MEM-006 | Document indexing of chosen folders (txt, md, code, pdf, docx) incrementally, as background task | P1 | 8 | Planned | — |
+| FR-MEM-007 | Export all memory (JSON + Markdown) and delete-all with confirmation | P0 | 8 | Planned | — |
+| FR-MEM-008 | Optional semantic search with local embeddings (only if evaluation shows benefit) | P2 | 8 | Planned | — |
+
+## VOI — Voice (Phase 9)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-VOI-001 | Audio device selection (input/output) with live level meter | P0 | 9 | Planned | — |
+| FR-VOI-002 | Push-to-talk (hotkey and UI button) | P0 | 9 | Planned | — |
+| FR-VOI-003 | STT with faster-whisper in a supervised worker process | P0 | 9 | Planned | — |
+| FR-VOI-004 | TTS with Piper; Windows SAPI fallback | P0 | 9 | Planned | — |
+| FR-VOI-005 | VAD-based end-of-utterance detection | P0 | 9 | Planned | — |
+| FR-VOI-006 | Wake word "Hey Jarvis" (openWakeWord), off by default, clearly indicated when listening | P1 | 9 | Planned | — |
+| FR-VOI-007 | Barge-in: user speech interrupts TTS | P1 | 9 | Planned | — |
+| FR-VOI-008 | Continuous conversation mode with idle timeout | P1 | 9 | Planned | — |
+| FR-VOI-009 | Microphone kill switch (tray + hotkey); mic closed when disabled | P0 | 9 | Planned | — |
+| FR-VOI-010 | No audio stored by default; optional debug recording with retention | P0 | 9 | Planned | — |
+
+## VIS — Screen and vision (Phase 10)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-VIS-001 | Screenshot of full screen, monitor, window or region (user-initiated or approved) | P0 | 10 | Planned | — |
+| FR-VIS-002 | OCR via Windows.Media.Ocr; fallback RapidOCR | P0 | 10 | Planned | — |
+| FR-VIS-003 | Image understanding via local VLM profile | P1 | 10 | Planned | — |
+| FR-VIS-004 | "What's on my screen?" composite tool (capture → OCR → optional VLM) | P1 | 10 | Planned | — |
+| FR-VIS-005 | Screen capture is L1 but always visibly indicated; excluded windows list (password managers) | P0 | 10 | Planned | — |
+
+## DEV — Software development agent (Phase 11)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-DEV-001 | Workspaces: register project directories; all dev tools confined to them | P0 | 11 | Planned | — |
+| FR-DEV-002 | Codebase overview: file tree, language stats, key files, symbol search (ripgrep-style in Python) | P0 | 11 | Planned | — |
+| FR-DEV-003 | Propose edits as unified diffs; apply only after approval; backup before apply | P0 | 11 | Planned | — |
+| FR-DEV-004 | Create projects from templates (Python package, FastAPI, static site, PySide6 app) | P1 | 11 | Planned | — |
+| FR-DEV-005 | Run approved commands (tests, linters, scripts) with timeout, output capture, cancellation | P0 | 11 | Planned | — |
+| FR-DEV-006 | Git: status, diff, log, branch, add, commit; push/pull require confirmation | P0 | 11 | Planned | — |
+| FR-DEV-007 | GitHub: create repo/PR/issue via REST with user PAT in Credential Manager (optional) | P2 | 11 | Planned | — |
+| FR-DEV-008 | Debug loop: run test → read failure → propose fix → re-run (max iterations) | P1 | 11 | Planned | — |
+| FR-DEV-009 | Generate docs/README/tests for selected files | P1 | 11 | Planned | — |
+| FR-DEV-010 | Python environments per project via uv (create venv, add deps) with approval | P1 | 11 | Planned | — |
+
+## IMG — Image (Phase 12)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-IMG-001 | Convert, resize, crop, rotate, compress, metadata strip (Pillow) | P0 | 12 | Planned | — |
+| FR-IMG-002 | Background removal (ONNX model) | P0 | 12 | Planned | — |
+| FR-IMG-003 | Enhancement: auto-contrast, sharpen, denoise (classic) | P1 | 12 | Planned | — |
+| FR-IMG-004 | Upscale 2× with small ONNX model | P2 | 12 | Planned | — |
+| FR-IMG-005 | Experimental text-to-image (OpenVINO, distilled 512 px model) behind "Experimental" flag with time estimate | P2 | 12 | Planned | — |
+| FR-IMG-006 | Optional ComfyUI backend connector (user-installed, localhost) | P2 | 12 | Planned | — |
+| FR-IMG-007 | Image understanding delegates to VIS | P0 | 12 | Planned | — |
+
+## MED — Audio and video (Phase 13)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-MED-001 | FFmpeg detection and version check; guided install | P0 | 13 | Planned | — |
+| FR-MED-002 | Video: convert, trim, extract audio, thumbnails, concatenate, compress | P0 | 13 | Planned | — |
+| FR-MED-003 | Audio: convert, trim, normalise, merge | P0 | 13 | Planned | — |
+| FR-MED-004 | Transcription of audio/video files (reuses VOI STT worker) | P0 | 13 | Planned | — |
+| FR-MED-005 | Subtitle generation SRT/VTT; optional burn-in | P0 | 13 | Planned | — |
+| FR-MED-006 | Summarise audio/video via transcript | P1 | 13 | Planned | — |
+| FR-MED-007 | Speech synthesis to file (Piper) | P1 | 13 | Planned | — |
+| FR-MED-008 | Category-D features (text-to-video, music) presented as unsupported | P0 | 13 | Planned | — |
+
+## ORC — Agent orchestration (Phase 14)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-ORC-001 | Agent definitions in `config/agents.toml` (id, role, allowed tools, max level, model profile, step limit) | P0 | 14 | Planned | — |
+| FR-ORC-002 | Main Assistant routes requests: answer directly, call tools, or delegate to a specialist agent | P0 | 14 | Planned | — |
+| FR-ORC-003 | Planner produces explicit step plans shown to user before multi-step execution | P0 | 14 | Planned | — |
+| FR-ORC-004 | Agents can only call tools via ToolExecutor with their allowlist ∩ user policy | P0 | 14 | Planned | — |
+| FR-ORC-005 | Step verification and bounded retries; max steps; loop detection | P0 | 14 | Planned | — |
+| FR-ORC-006 | Agents page: list agents, enable/disable, view runs and traces | P1 | 14 | Planned | — |
+| FR-ORC-007 | Shared run context and hand-off messages between agents recorded in task events | P1 | 14 | Planned | — |
+
+## TSK — Background tasks (core Phase 1, full Phase 15)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-TSK-001 | Persistent task records with states per [14](docs/14_TASK_EXECUTION_DESIGN.md) | P0 | 1 / 15 | Implemented, not fully tested | Core (Ph1): states persisted, `test_success_is_persisted_with_events`, `test_interrupted_tasks_marked_at_startup`. Re-queue/resume part is Phase 15 |
+| FR-TSK-002 | Priority queue with concurrency limits per resource class (llm, cpu-heavy, io, browser) | P0 | 15 | Planned | — |
+| FR-TSK-003 | Tasks page: live list, progress, logs, cancel, retry, pause/resume where supported | P0 | 15 | Planned | — |
+| FR-TSK-004 | Notifications on completion/failure (Windows toast + in-app) | P0 | 15 | Planned | — |
+| FR-TSK-005 | Interrupted tasks detected on startup; resume for checkpointed tasks | P1 | 15 | Planned | — |
+| FR-TSK-006 | Resource monitor: pause/deny heavy tasks when on battery < 20 % or RAM available < 1.5 GB (configurable) | P1 | 15 | Planned | — |
+| FR-TSK-007 | Task history retention and cleanup | P2 | 15 | Planned | — |
+
+## PKG — Packaging (Phase 18)
+
+| ID | Requirement | Pri | Phase | Status | Evidence |
+|---|---|---|---|---|---|
+| FR-PKG-001 | PyInstaller one-folder build of the app and the elevated helper | P0 | 18 | Planned | — |
+| FR-PKG-002 | Inno Setup per-user installer (no admin needed), Start menu shortcut, uninstaller that keeps user data unless chosen | P1 | 18 | Planned | — |
+| FR-PKG-003 | Data in `%LOCALAPPDATA%\JARVIS` for installed builds; models path configurable | P0 | 18 | Planned | — |
+| FR-PKG-004 | Version info, about dialog, third-party licenses file | P0 | 18 | Planned | — |
+| FR-PKG-005 | Smoke test script for the packaged build | P0 | 18 | Planned | — |
+
+## Non-functional requirements
+
+| ID | Requirement | Target | Status | Evidence |
+|---|---|---|---|---|
+| NFR-PERF-001 | GUI thread never blocks | No event-loop stall > 100 ms during inference, downloads, automation, STT | Implemented & tested | `test_gui_stays_responsive_during_core_work`: no GUI gap ≥ 100 ms over 10 s of blocking/awaiting/chatty tasks; chat: fake 1 500-word stream and real qwen3:4b-instruct 1 100-token stream, longest gap 19–30 ms (ADR-025) (`test_live_gui_responsive_while_real_model_streams`) |
+| NFR-PERF-002 | Cold start to usable main window | ≤ 3 s (excluding model load) | Implemented & tested | 1.4 s launch → UI ready (target ≤ 3 s) |
+| NFR-PERF-003 | Hotkey to floating window visible and focused | ≤ 300 ms when app is running | Implemented & tested | 26 ms hotkey → floating visible (target ≤ 300 ms) |
+| NFR-PERF-004 | Idle memory of JARVIS process (UI + core, no models) | ≤ 400 MB | Implemented & tested | 134 MB idle RSS (target ≤ 400 MB) |
+| NFR-PERF-005 | Idle CPU (no wake word) | < 1 % averaged over 60 s | Implemented & tested | 0.1 % idle CPU over 10 s (target < 1 %) |
+| NFR-PERF-006 | Model inference does not starve the laptop | Default ≤ 4 inference threads, runner process below-normal priority | Implemented & tested | 4 inference threads by default; managed server at below-normal priority |
+| NFR-PERF-007 | Chat first token (Balanced profile, warm model, < 500-token prompt) | ≤ 4 s | Implemented & tested | Balanced first token 0.41 s (short prompt) / 3.0 s (160-token prompt), target ≤ 4 s; through the chat service: warm 0.11 s (new chat) / 0.53 s (follow-up), cold 6.4–7.5 s (KI-014) — `test_chat_live.py` |
+| NFR-PERF-008 | Cancellation latency | Generation stops ≤ 1 s; tasks reach terminal state ≤ 3 s | Planned | — |
+| NFR-PERF-009 | Wake-word listening CPU | ≤ 5 % of one core | Planned | — |
+| NFR-PERF-010 | FTS search latency | ≤ 300 ms for 10 k memory items + 100 k message rows | Planned | — |
+| NFR-REL-001 | No data loss on crash | SQLite WAL mode; settings written atomically (temp file + replace) | Planned | — |
+| NFR-REL-002 | Interrupted tasks are detected | All `RUNNING` tasks become `INTERRUPTED` at next start | Implemented & tested | `test_interrupted_tasks_marked_at_startup` |
+| NFR-REL-003 | External dependency failures are contained | Ollama/FFmpeg/Playwright absence or crash shows a status and never crashes the app | Planned | — |
+| NFR-REL-004 | Worker process supervision | Crashed STT/TTS worker restarts with back-off (max 3 in 5 min), then reports *Unavailable* | Planned | — |
+| NFR-REL-005 | Graceful shutdown | All child processes terminated (process-tree kill) within 10 s | Implemented & tested | Job Object: `test_job_object_kills_children_when_parent_dies`; shutdown `test_shutdown_cancels_active_tasks` |
+| NFR-REL-006 | DB migrations safe | Backup before migration; failure rolls back and keeps old DB | Implemented & tested | `test_failed_migration_restores_previous_state` |
+| NFR-SEC-001 | Least privilege | App process never elevated; elevated helper lives per operation only | Planned | — |
+| NFR-SEC-002 | Single execution path | 100 % of tool calls pass through `ToolExecutor` (static + runtime test) | Planned | — |
+| NFR-SEC-003 | No arbitrary shell | No tool accepts a raw command string | Implemented, not fully tested | No shell anywhere: `tests/architecture/test_imports.py`; tool layer arrives Ph5 |
+| NFR-SEC-004 | Local services bind to loopback only | Ollama on `127.0.0.1`; JARVIS opens no listening ports except the single-instance named pipe/local socket | Implemented, not fully tested | Ollama client loopback-only; managed server binds 127.0.0.1; no JARVIS listening port besides the instance pipe (full port test in Ph16) |
+| NFR-SEC-005 | Secrets handling | Credentials only in Windows Credential Manager; redaction in logs verified by test | Planned | — |
+| NFR-SEC-006 | Untrusted content isolation | Web/document/OCR text wrapped and labelled; cannot trigger tool execution without user-originated intent | Planned | — |
+| NFR-SEC-007 | Audit integrity | Hash-chained audit log; verification command | Planned | — |
+| NFR-PRV-001 | No telemetry | No analytics or crash-report uploads; outbound connections only to user-initiated targets and model downloads | Planned | — |
+| NFR-PRV-002 | Inspectable memory | Everything JARVIS remembers is viewable, editable, deletable and exportable | Planned | — |
+| NFR-PRV-003 | Audio privacy | Microphone audio not stored unless debug recording enabled; mic state always visible | Planned | — |
+| NFR-PRV-004 | Data locality | All data under the data root on local disk | Planned | — |
+| NFR-PRV-005 | Online integrations opt-in | Disabled by default; UI shows when any online provider is active | Implemented, not fully tested | No online provider exists; managed server runs with OLLAMA_NO_CLOUD=1 |
+| NFR-MNT-001 | Code style | ruff lint + format clean; type hints on public APIs | Implemented & tested | ruff check + format clean |
+| NFR-MNT-002 | Module boundaries | UI imports core only through `ui.bridge`; services never import UI (import-linter style test) | Implemented & tested | `tests/architecture/test_imports.py`: layer rules incl. UI-through-bridge and services-never-import-UI |
+| NFR-MNT-003 | Test coverage | ≥ 80 % lines for `core`, `security`, `tools`, `data`; ≥ 60 % overall | Implemented, not fully tested | core+data+tasks ≈ 91 % lines (app/selftest/services run in subprocess tests, not measured); overall 82 % |
+| NFR-MNT-004 | Single sources of truth | Dependencies: `pyproject.toml`; settings: `core/config.py`; tool specs: registry; permissions: `config/permission_policy.toml` + DB grants; agents: `config/agents.toml`; schema: migrations | Planned | — |
+| NFR-MNT-005 | Documentation updated per milestone | Status files and affected docs updated before a module is marked complete | Planned | — |
+| NFR-MNT-006 | Dependency discipline | Every new dependency recorded in [07](docs/07_TECHNOLOGY_STACK.md) with license | Planned | — |
+| NFR-USE-001 | Everyday simplicity | Common tasks reachable in ≤ 2 clicks or one hotkey | Planned | — |
+| NFR-USE-002 | Honest states | Every async action shows pending/progress/success/failure | Planned | — |
+| NFR-USE-003 | Meaningful errors | Errors state what happened, why (if known) and what to do | Planned | — |
+| NFR-USE-004 | Accessibility | Full keyboard operation; contrast ≥ 4.5:1 for text; respects Windows "reduce animations" | Implemented, not fully tested | WCAG AA contrast enforced by tests; keyboard walk-through and reduced-motion check pending |
+| NFR-USE-005 | Advanced information hidden by default | Technical details behind "Advanced" disclosure | Planned | — |
+| NFR-CST-001 | Zero mandatory cost | No required paid service, key, or license | Planned | — |
+| NFR-CST-002 | License compliance | Every dependency and model license recorded; non-commercial model licenses flagged | Implemented, not fully tested | Model licenses read from registry license layers and shown per model; full dependency audit in Ph16 |
+| NFR-CST-003 | Platform | Windows 11 x64 (primary). No WSL/Docker requirement | Planned | — |
+| NFR-CST-004 | Offline operation | Core chat, memory, system tools, voice and media work with no internet after setup | Planned | — |
