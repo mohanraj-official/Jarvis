@@ -194,3 +194,17 @@ Icon states: idle, working (badge), listening (red dot), paused, error. Menu: Op
 - **Projects page** (`Ctrl+9`): list and detail (folder, notes, chats); New / Edit / Delete; "Add the open chat"; choosing a folder offers read access (Permissions flow).
 - **Chat:** memory cards under the answer. Remembered items offer Edit… / Forget; suggestions offer Remember / Edit… / No thanks. Reopened chats show each card's current state (Saved, Forgotten, Not remembered, No longer saved).
 - **Empty state:** explains that JARVIS remembers only what you tell it or accept, and that everything stays local.
+
+## 14. Implementation notes (Phase 9, 2026-11-19)
+- **Voice page** (`Ctrl+0`, System group):
+  - on/off with an explanation of when the mic is open;
+  - speech models (status, size, licence; one Download button, run as a task);
+  - microphone/speaker selection, with a live level meter and a speaker test;
+  - language (English · Tamil · Detect);
+  - toggles: read answers aloud, auto-send, "Hey Jarvis", conversation mode, barge-in (with a headphones note), debug recording;
+  - voices, including the Tamil voice and how to add it in Windows;
+  - the latency of the last turn.
+- **Header pill:** Mic off · Mic ready · Listening for "Hey Jarvis" (amber) · Listening… · Transcribing… · Thinking… · Speaking…; click opens the Voice page.
+- **Overlay:** a frameless, always-on-top bar near the bottom of the screen, shown while active. It shows the state, a level bar while recording, and the transcript with "Sending in 1.5 s…" and **Don't send**, plus **Stop**.
+- **Composer:** a mic button (click to talk; ends by itself after a pause).
+- **Tray:** "Pause listening / Turn voice on".

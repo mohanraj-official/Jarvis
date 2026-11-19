@@ -187,3 +187,16 @@ Tray item *Stop everything* and hotkey `Ctrl+Alt+Shift+J`: cancels all tasks, cl
   - files matching the sensitive list (`.env`, keys, credential files) and protected locations are never opened;
   - links are not followed.
 - **Delete-all:** a hard delete, plus an FTS rebuild, `VACUUM` and a WAL checkpoint, so deleted text is not left on disk (tested by scanning the database and WAL bytes).
+
+## 15. Implementation notes (Phase 9, 2026-11-19)
+- **No voice shortcuts:**
+  - A transcript is placed in the chat composer and sent like typed text, after a visible 1.5 s pause with "Don't send". Every action it leads to goes through the same tools, policy and approvals.
+  - Approvals are **never** answered by voice: the approval card and window take clicks and keys only, and no voice code path calls `answer()`.
+- **Microphone:**
+  - It is open only while needed (recording, the wake word on, barge-in while speaking, or the mic test).
+  - The state is always visible: header pill, overlay, tray item and Voice page.
+  - The kill switch (`Ctrl+Alt+M` or tray) closes the input stream in every state and stops the speech worker.
+- **Audio storage:** none by default. With *debug recording* on, utterances are written to `<data>/voice_debug` and deleted after 24 h (checked at start).
+- **Isolation:**
+  - The speech worker and Piper are child processes in JARVIS's Job Object, at below-normal and normal priority, with no window. Downloads are pinned and checksum-verified.
+  - Piper (GPL-3.0) is only ever executed, never imported.

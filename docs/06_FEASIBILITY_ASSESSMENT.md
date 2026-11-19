@@ -46,6 +46,22 @@ Real qwen3:4b-instruct through the full stack (`tests/integration/test_chat_tool
 
 Prompt reading runs at ~47–53 tokens/s when not cached (the first tool step); later steps reuse Ollama's cache (3–6 s). Generation slows to ~6–9 tokens/s with a 2–3 k-token context, against ~13 with a short one. All 29 tool definitions together would cost ~3 000 tokens, hence the router (ADR-027).
 
+### 0.3 Voice (Phase 9, 2026-11-19)
+Measured on this laptop (CPU only, 4 threads):
+
+| Measurement | Result | Target |
+|---|---|---|
+| Speech recognition, base.en int8 | 4.1 s clip in 1.0–1.1 s once warm; first call 3.0 s; 30 s of speech in 19.8 s | — |
+| Speech recognition, small int8 (multilingual), language given | 4.7 s clip in 3.1 s; with auto-detect 5.8 s | — |
+| Model load in the worker | base.en 1.0 s · small 2.0 s | — |
+| Piper (en_GB northern_english_male medium) | first audio 1.07 s; 7.4 s of speech in 1.47 s (RTF ≈ 0.2) | — |
+| Windows voice (WinRT) | first audio 0.08 s | — |
+| Stop speaking | 136 ms (Piper process killed; playback aborted at once) | < 300 ms |
+| Wake word "Hey Jarvis" (onnxruntime) | 1.5 % of one core while listening; score 0.999 on "Hey Jarvis", < 0.3 on other speech and noise | NFR-PERF-009 ≤ 5 % |
+| VAD (Silero, streaming) | 0.09 ms per 32 ms frame (0.2 % of one core) | — |
+| End of speech → first spoken word of the answer (base.en + warm qwen3:4b + Piper, short question, synthetic clip, no mic path) | 5.0–6.4 s including the 0.7 s end-of-speech pause | S6 ≤ 8 s |
+| GUI while 30 s of speech is transcribed | longest stall 12 ms | NFR-PERF-001 < 100 ms |
+
 ## 1. Categories
 
 | Code | Meaning |

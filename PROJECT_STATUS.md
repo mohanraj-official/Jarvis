@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Last updated | 2026-11-19 |
-| Current phase | **Phase 8: Personal memory. Completed** |
+| Current phase | **Phase 9: Voice assistant. Completed** |
 | Current module | None in progress |
-| Next phase | Phase 9: Voice assistant (see `NEXT_STEP.md`) |
-| Overall implementation status | MVP plus browser automation and personal memory: JARVIS chats, acts on the laptop through tools, searches and reads the web in its own Chrome window, and remembers what you choose (viewable, editable, deletable, searchable with your chats and indexed documents). Every action is checked, approved where needed and audited. Voice and vision are still planned |
+| Next phase | Phase 10: Screen understanding and vision (see `NEXT_STEP.md`) |
+| Overall implementation status | MVP plus browser automation and personal memory: JARVIS chats, acts on the laptop through tools, searches and reads the web in its own Chrome window, remembers what you choose, and talks: push-to-talk or "Hey Jarvis", local speech recognition (English and Tamil) and spoken answers. Every action is checked, approved where needed and audited; voice never approves anything. Vision is next |
 
 ## Completed
 | Phase | Deliverable | Evidence |
@@ -20,6 +20,7 @@
 | 6 | Windows system agent: 31 tools (files incl. organise/undo, apps, processes, open, command templates, UI Automation, elevated helper via UAC), tool use in chat with router, action cards and inline approvals (ADR-027) | `tests/manual/phase06.md`, `docs/06` §0.2, screenshots |
 | 7 | Browser automation: the installed Chrome (Edge fallback, ADR-028) with its own profile; 10 web tools (search, open, read, links, tables, screenshot, click, fill, submit, download); web policy (view-only banks and payments, sensitive fields never filled, redirects checked); Automation page | `tests/manual/phase07.md`, screenshots |
 | 8 | Personal memory: memories (preference, instruction, fact, note, project) with view/edit/pin/forget; "remember …" saved directly, assistant suggestions need your yes; memory in the prompt with ids; one search over memories, chats and indexed documents (txt/md/code/PDF/Word, pausable background indexing of authorised folders); Projects page; export and delete-all; ADR-009 evaluation script | `tests/manual/phase08.md`, screenshots |
+| 9 | Voice: push-to-talk (`Ctrl+Alt+Space`) and mic button; faster-whisper in a worker process (base.en English, small for Tamil); Piper British voice + Windows voices (Tamil Valluvar once installed); optional "Hey Jarvis", conversation mode, barge-in; kill switch `Ctrl+Alt+M`/tray; mic open only while needed; transcripts go through the chat composer; Voice page and overlay | `tests/manual/phase09.md`, screenshots |
 
 ## Installed models (owner-approved)
 | Profile | Model | Size | License | Measured |
@@ -28,9 +29,9 @@
 | Fast | qwen3:1.7b | 1.36 GB | Apache-2.0 | 20–26 tokens/s · first token 0.24–0.29 s · 1.9 GB RAM |
 
 ## Test status (last run 2026-11-19, `scripts\check.ps1`)
-- Unit 372 · architecture 794 · integration 158 · contract 126 · security 25 · UI 203 → **1 678 passed, 0 failed, 0 skipped**, including 27 live tests (real model, real desktop, real Chrome); they skip with a reason when something is missing or Windows is locked.
-- Wall-clock pass without coverage: real-model 1 100-token stream, longest GUI gap 32 ms; memory search with 10 k memories + 100 k messages ≤ 186 ms (limit 300 ms).
-- ruff check PASS · ruff format PASS · coverage 86 %.
+- Unit 395 · architecture 866 · integration 170 · contract 126 · security 25 · UI 213 → **1 795 passed, 0 failed, 0 skipped**, including 27 live tests (real model, real desktop, real Chrome); they skip with a reason when something is missing or Windows is locked.
+- Wall-clock pass without coverage: real-model 1 100-token stream, longest GUI gap 87 ms (limit 100); GUI gap while 30 s of speech is transcribed 24 ms; memory search with 10 k memories + 100 k messages ≤ 186 ms (limit 300 ms).
+- ruff check PASS · ruff format PASS · coverage 85 %.
 
 ## Chat performance (measured, qwen3:4b-instruct)
 First word 0.11 s warm (new chat) / 0.5 s (follow-up) / 6.4–7.5 s cold · 9–14 tokens/s · Stop 5–8 ms · longest GUI gap while streaming 18–30 ms.
@@ -42,9 +43,9 @@ Nothing.
 None.
 
 ## Outstanding issues
-See `KNOWN_ISSUES.md` (KI-001…KI-031). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
+See `KNOWN_ISSUES.md` (KI-001…KI-033). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
 - The iGPU is 38 % slower than the CPU, so it stays off.
-- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) Phase 7 M7-03…06 and Phase 8 M8-03…08 (optional; M8-08 is the ADR-009 search evaluation).
+- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) Phase 7 M7-03…06, Phase 8 M8-03…08 (M8-08 is the ADR-009 search evaluation) and Phase 9 M9-03…08 (your voice: push-to-talk, kill switch, wake word over 30 min, Tamil, barge-in, conversation mode).
 
 ## Owner actions
 - Optional quick checks in `tests/manual/phase02.md` and `tests/manual/phase03.md`.
@@ -52,8 +53,8 @@ See `KNOWN_ISSUES.md` (KI-001…KI-031). KI-001 (estimates) and KI-003 (iGPU unk
 - Optional quick checks in `tests/manual/phase05.md` (M5-02…07).
 - Choose authorised folders: the first-run dialog appears at the next start (KI-021).
 - Decide on M6-03 (real UAC install of 7-Zip) before or after Phase 7.
-- Phase 9 needs downloads (speech model, Piper and a voice, optional wake word). Sizes, RAM and licences are shown first; openWakeWord models are CC BY-NC-SA 4.0 and Piper is GPL-3.0.
-- Git: Phases 0–7 are on GitHub (`mohanraj-official/Jarvis`). Phase 8 is not committed yet.
+- Phase 10 needs a vision model download (size, RAM and licence shown first). Optional now: add the Windows Tamil voice (Settings → Time & language → Language → Tamil → Speech).
+- Git: Phases 0–8 are on GitHub (`mohanraj-official/Jarvis`). Phase 9 is not committed yet.
 
 ## Module status overview
 | Phase | Module | Status |
@@ -66,8 +67,8 @@ See `KNOWN_ISSUES.md` (KI-001…KI-031). KI-001 (estimates) and KI-003 (iGPU unk
 | 6 | Windows system agent | **Implemented & tested** (real UAC run pending M6-03; FR-SYS-010 settings P2 not built) |
 | 7 | Browser automation | **Implemented & tested** (installed Chrome, Edge fallback; FR-WEB-007 saved workflows: Phase 14) |
 | 8 | Memory | **Implemented & tested** (FTS5 search; FR-MEM-008 semantic search behind the ADR-009 gate) |
-| 9 | Voice | Planned (next) |
-| 10 | Screen & vision | Planned (vision model not downloaded yet) |
+| 9 | Voice | **Implemented & tested** (real-microphone checks are the owner's, KI-032) |
+| 10 | Screen & vision | Planned (next; vision model not downloaded yet) |
 | 11 | Dev agent | Planned |
 | 12 | Image | Planned (generation: Experimental; large models: Unavailable (hardware)) |
 | 13 | Audio & video | Planned (video/music generation: Unavailable (hardware)) |

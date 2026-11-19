@@ -144,16 +144,16 @@ Last updated: 2026-11-19 (Phase 3 complete).
 
 | ID | Requirement | Pri | Phase | Status | Evidence |
 |---|---|---|---|---|---|
-| FR-VOI-001 | Audio device selection (input/output) with live level meter | P0 | 9 | Planned | — |
-| FR-VOI-002 | Push-to-talk (hotkey and UI button) | P0 | 9 | Planned | — |
-| FR-VOI-003 | STT with faster-whisper in a supervised worker process | P0 | 9 | Planned | — |
-| FR-VOI-004 | TTS with Piper; Windows SAPI fallback | P0 | 9 | Planned | — |
-| FR-VOI-005 | VAD-based end-of-utterance detection | P0 | 9 | Planned | — |
-| FR-VOI-006 | Wake word "Hey Jarvis" (openWakeWord), off by default, clearly indicated when listening | P1 | 9 | Planned | — |
-| FR-VOI-007 | Barge-in: user speech interrupts TTS | P1 | 9 | Planned | — |
-| FR-VOI-008 | Continuous conversation mode with idle timeout | P1 | 9 | Planned | — |
-| FR-VOI-009 | Microphone kill switch (tray + hotkey); mic closed when disabled | P0 | 9 | Planned | — |
-| FR-VOI-010 | No audio stored by default; optional debug recording with retention | P0 | 9 | Planned | — |
+| FR-VOI-001 | Audio device selection (input/output) with live level meter | P0 | 9 | Implemented & tested | Voice page device selection by name + live level meter (`voice.level` 15 Hz); `test_voice_page_renders_and_explains`, `test_overlay_and_pill_follow_state` |
+| FR-VOI-002 | Push-to-talk (hotkey and UI button) | P0 | 9 | Implemented & tested | `Ctrl+Alt+Space` hotkey (release polled 50 Hz) + composer mic button; `test_push_to_talk_and_empty_recordings`, `test_mic_button_turn_speaks_the_answer` |
+| FR-VOI-003 | STT with faster-whisper in a supervised worker process | P0 | 9 | Implemented & tested | faster-whisper worker process (base.en / small), restart policy; `test_stt_worker_transcribes_fixtures` (WER ≤ 0.15), `test_stt_worker_restarts_after_crash`; transcript shown in composer before sending |
+| FR-VOI-004 | TTS with Piper; Windows SAPI fallback | P0 | 9 | Implemented & tested | Piper (separate process) + Windows voices via WinRT (incl. Tamil voice when installed); `test_piper_produces_audio_and_stops_fast`, `test_windows_voice_produces_audio` |
+| FR-VOI-005 | VAD-based end-of-utterance detection | P0 | 9 | Implemented & tested | streaming Silero VAD + `Endpointer` (700 ms, 30 s max); `test_endpointer_*`, `test_vad_endpoints_a_real_utterance` |
+| FR-VOI-006 | Wake word "Hey Jarvis" (openWakeWord), off by default, clearly indicated when listening | P1 | 9 | Implemented & tested | openWakeWord models via onnxruntime, off by default, amber header pill; `test_wake_word_fires_only_on_hey_jarvis`, `test_wake_word_keeps_mic_open_and_kill_switch_closes_it`; real-room false accepts: owner check M9-05 |
+| FR-VOI-007 | Barge-in: user speech interrupts TTS | P1 | 9 | Implemented & tested | barge-in (setting, off by default) stops playback and records; `test_barge_in_stops_speech_and_listens` (simulated) |
+| FR-VOI-008 | Continuous conversation mode with idle timeout | P1 | 9 | Implemented, not fully tested | conversation mode listens `follow_up_s` (8 s) after each answer; covered by the state machine and NO_SPEECH path; live check M9-08 |
+| FR-VOI-009 | Microphone kill switch (tray + hotkey); mic closed when disabled | P0 | 9 | Implemented & tested | tray item + `Ctrl+Alt+M`; closes the input stream in every state; `test_kill_switch_from_every_state`, `test_wake_word_keeps_mic_open_and_kill_switch_closes_it` |
+| FR-VOI-010 | No audio stored by default; optional debug recording with retention | P0 | 9 | Implemented & tested | no audio stored by default; debug recording kept 24 h; `test_debug_recordings_are_off_by_default_and_purged` |
 
 ## VIS — Screen and vision (Phase 10)
 
@@ -251,7 +251,7 @@ Last updated: 2026-11-19 (Phase 3 complete).
 | NFR-PERF-006 | Model inference does not starve the laptop | Default ≤ 4 inference threads, runner process below-normal priority | Implemented & tested | 4 inference threads by default; managed server at below-normal priority |
 | NFR-PERF-007 | Chat first token (Balanced profile, warm model, < 500-token prompt) | ≤ 4 s | Implemented & tested | Balanced first token 0.41 s (short prompt) / 3.0 s (160-token prompt), target ≤ 4 s; through the chat service: warm 0.11 s (new chat) / 0.53 s (follow-up), cold 6.4–7.5 s (KI-014) — `test_chat_live.py` |
 | NFR-PERF-008 | Cancellation latency | Generation stops ≤ 1 s; tasks reach terminal state ≤ 3 s | Planned | — |
-| NFR-PERF-009 | Wake-word listening CPU | ≤ 5 % of one core | Planned | — |
+| NFR-PERF-009 | Wake-word listening CPU | ≤ 5 % of one core | Implemented & tested | 1.5 % of one core while listening for the wake word (measured, 120 s) |
 | NFR-PERF-010 | FTS search latency | ≤ 300 ms for 10 k memory items + 100 k message rows | Implemented & tested | `test_search_latency_with_10k_memories_and_100k_messages`: worst 121–186 ms |
 | NFR-REL-001 | No data loss on crash | SQLite WAL mode; settings written atomically (temp file + replace) | Planned | — |
 | NFR-REL-002 | Interrupted tasks are detected | All `RUNNING` tasks become `INTERRUPTED` at next start | Implemented & tested | `test_interrupted_tasks_marked_at_startup` |
@@ -268,7 +268,7 @@ Last updated: 2026-11-19 (Phase 3 complete).
 | NFR-SEC-007 | Audit integrity | Hash-chained audit log; verification command | Implemented & tested | hash chain + `verify()` + *Verify integrity* button; tamper test at 1 000 entries |
 | NFR-PRV-001 | No telemetry | No analytics or crash-report uploads; outbound connections only to user-initiated targets and model downloads | Planned | — |
 | NFR-PRV-002 | Inspectable memory | Everything JARVIS remembers is viewable, editable, deletable and exportable | Implemented & tested | Memory page view/edit/delete/export; delete-all; `test_delete_all_leaves_no_rows_or_text` |
-| NFR-PRV-003 | Audio privacy | Microphone audio not stored unless debug recording enabled; mic state always visible | Planned | — |
+| NFR-PRV-003 | Audio privacy | Microphone audio not stored unless debug recording enabled; mic state always visible | Implemented & tested | no audio stored by default; mic state in header pill, overlay, tray; mic open only while needed |
 | NFR-PRV-004 | Data locality | All data under the data root on local disk | Planned | — |
 | NFR-PRV-005 | Online integrations opt-in | Disabled by default; UI shows when any online provider is active | Implemented, not fully tested | No online provider exists; managed server runs with OLLAMA_NO_CLOUD=1 |
 | NFR-MNT-001 | Code style | ruff lint + format clean; type hints on public APIs | Implemented & tested | ruff check + format clean |

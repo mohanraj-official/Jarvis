@@ -183,7 +183,9 @@ def test_live_gui_responsive_while_real_model_streams(desktop, qtbot) -> None:
     # ADR-025: full CPU speed is requested while the answer streams (the window is usually not
     # in front during this test, which is exactly when Windows would throttle JARVIS).
     qtbot.waitUntil(lambda: desktop.power.full_speed, timeout=5000)
-    qtbot.waitUntil(lambda: answer.record.status != "streaming", timeout=180_000)
+    # 1 100 tokens at 6.5–10 tokens/s (varies with laptop heat: 6.5 after a long test run) —
+    # this waits for the stream; the assertion that matters is the GUI gap below.
+    qtbot.waitUntil(lambda: answer.record.status != "streaming", timeout=300_000)
     watchdog.stop()
     qtbot.waitUntil(lambda: not desktop.power.full_speed, timeout=5000)  # handed back
     if answer.record.status == "error" and "memory" in (

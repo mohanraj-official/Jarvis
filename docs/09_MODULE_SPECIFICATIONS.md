@@ -307,6 +307,31 @@ class TTSEngine(Protocol): async def synthesize(self, text: str) -> AudioBuffer
 ```
 **Covers:** FR-VOI-001…010.
 
+**As implemented (Phase 9):**
+- **`voice/voice_service.py` `VoiceService`:**
+  - methods: enable / disable (kill switch), push_to_talk, toggle_listen (mic button), cancel, speak, stop_speaking, awaiting_reply / transcript_dropped (chat link), test_mic / test_speaker;
+  - events: `voice.state`, `voice.level` (15 Hz), `voice.transcript`, `voice.wake`, `voice.mic`, `voice.notice`, `voice.error`.
+- **Microphone policy:** open only while recording, while the wake word is on, while speaking with barge-in on, or during the mic test. The kill switch closes it in every state.
+- **`voice/audio_io.py`:** sounddevice 16 kHz mono int16 input (512-sample blocks handed to the loop with `call_soon_threadsafe`); a streaming player with immediate abort; devices by name.
+- **`voice/vad.py`:**
+  - Silero VAD from faster-whisper, run streaming with its state kept between 32 ms frames;
+  - `Endpointer`: start after 96 ms of speech; end after `silence_ms` (700) of silence; 30 s maximum; 5 s no-speech timeout (follow-up mode uses `follow_up_s`).
+- **`voice/stt_client.py` + `integrations/stt_worker`:**
+  - faster-whisper in a separate process (JSON lines, base64 PCM), int8, 4 threads, greedy decoding;
+  - one model loaded at a time (base.en for English; small for Tamil or auto-detect);
+  - restart policy: 3 crashes in 5 minutes, then *unavailable*.
+- **`voice/tts.py`:**
+  - Piper runs as one `python -m piper --output-raw` process per answer, with audio streamed to the player;
+  - Windows voices go through WinRT. Tamil sentences (Tamil script) use a Windows Tamil voice if one is installed; otherwise they are shown but not read, with a notice.
+- **`voice/wakeword.py`:** openWakeWord's three ONNX models run directly (ADR-031), with a 2 s cooldown.
+- **`voice/assets.py`:** a pinned manifest with verified downloads (Voice page or `scripts/voice_setup.py`).
+- **UI:**
+  - Voice page (`Ctrl+0`);
+  - composer mic button; header mic pill;
+  - floating overlay (state, level, "Don't send", Stop);
+  - tray "Pause listening"; hotkeys `Ctrl+Alt+Space` (push-to-talk, release polled at 50 Hz) and `Ctrl+Alt+M` (kill switch).
+- **Transcripts** go into the composer and are sent after `send_delay_s` (1.5 s); they can be edited or cancelled. They take the normal chat → tool → permission path.
+
 ---
 
 ## M10 Screen & vision (`jarvis.vision`) — Phase 10

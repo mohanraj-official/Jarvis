@@ -65,6 +65,25 @@ Selection rule: prefer the simplest free, maintained, Windows-native option that
 
 Previously: `pytest-qt` was deferred to Phase 2: its plugin requires a Qt binding at import time and PySide6 is not installed until then. Tool: uv 0.13.9 (MIT/Apache-2.0); interpreter CPython 3.13.18 (PSF) stored in `.uv/python` (ADR-019).
 
+### 1.2 Installed in Phase 9 (voice, owner-approved 2026-11-19)
+| Package / file | Version | Licence | Why |
+|---|---|---|---|
+| faster-whisper | 1.2.1 | MIT | Speech recognition (in its own worker process) |
+| ctranslate2 | 4.9.0 | MIT | Whisper inference engine |
+| onnxruntime | 1.32.0 | MIT | Silero VAD, wake-word models, Piper |
+| av (PyAV) | 19.0.2 | BSD-3 (bundles FFmpeg, LGPL) | faster-whisper dependency (JARVIS passes raw PCM) |
+| tokenizers / huggingface-hub | 0.23.3 / 2.4.0 | Apache-2.0 | faster-whisper dependencies (models are downloaded by JARVIS, not by the hub) |
+| sounddevice | 0.5.6 | MIT (PortAudio MIT) | Microphone and speaker |
+| numpy | 2.5.5 | BSD-3 | Audio buffers |
+| piper-tts | 1.8.0 | **GPL-3.0** | Speech output, **only run as a separate process** (`python -m piper`) |
+| winrt-runtime + Windows.Media.SpeechSynthesis bindings | 4.2.0 / 10.0.28000 | MIT | Windows voices including the newer ones (Tamil *Microsoft Valluvar*) |
+| Whisper base.en / small (Systran CTranslate2 conversions) | pinned revisions | MIT | English (148 MB) / Tamil and other languages (486 MB) |
+| Piper voice en_GB-northern_english_male-medium | pinned revision | CC BY-SA 4.0 (OpenSLR 83) | JARVIS's English voice (63 MB) |
+| openWakeWord melspectrogram / embedding models | v0.5.1 | Apache-2.0 | Wake-word features |
+| openWakeWord hey_jarvis_v0.1 | v0.5.1 | **CC BY-NC-SA 4.0** | "Hey Jarvis" (personal, non-commercial use only; off by default) |
+
+The `openwakeword` package itself is **not** installed: it pulls scipy and scikit-learn (~45 MB) for training utilities. JARVIS runs its three ONNX models directly (ADR-031). All model files are listed with pinned URLs, sizes and SHA-256 in `config/voice_assets.toml`.
+
 ## 2. Alternatives considered
 
 | Need | Chosen | Alternatives | Why not chosen |

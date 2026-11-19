@@ -17,6 +17,8 @@ SRC = Path(__file__).resolve().parents[2] / "src" / "jarvis"
 EXECUTOR = SRC / "tools" / "executor.py"
 # Other `.run(` receivers that are not tools: the process supervisor and subprocess itself.
 NOT_TOOLS = {"_procs", "procs", "subprocess"}
+# onnxruntime InferenceSession objects (voice VAD and wake word): model inference, not tools.
+NOT_TOOLS |= {"session", "mel_sess", "emb_sess", "ww_sess"}
 
 
 def _receiver(node: ast.AST) -> str:

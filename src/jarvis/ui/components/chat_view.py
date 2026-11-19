@@ -304,6 +304,7 @@ class ConversationView(QWidget):
     created on the first message."""
 
     conversation_changed = Signal(object)  # str | None
+    voice_turn = None  # callback(TurnStarted) for the next send (voice transcript)
 
     def __init__(self, ctx: UiContext, *, compact: bool = False) -> None:
         super().__init__()
@@ -637,11 +638,14 @@ class ConversationView(QWidget):
             self.scroll.verticalScrollBar().setValue(maximum)
 
     # -- actions ----------------------------------------------------------------------
-    def send(self, text: str, files: list) -> None:
+    def send(self, text: str, files: list, on_started=None) -> None:
         """Send a message. A new chat is created first so this view follows the conversation
-        before any of its events (including the first streamed words) arrive."""
+        before any of its events (including the first streamed words) arrive. ``on_started``
+        (or a pending voice turn) receives the TurnStarted."""
         chat = self.ctx.services.chat
         self._pinned_to_bottom = True
+        if on_started is None and self.voice_turn is not None:
+            on_started, self.voice_turn = self.voice_turn, None
 
         def failed(err) -> None:
             self.ctx.toast("Message not sent", f"{err.message} {err.hint or ''}".strip(), "danger")
@@ -649,7 +653,7 @@ class ConversationView(QWidget):
                 self.composer.input.setPlainText(text)
 
         def do_send(cid: str) -> None:
-            self.ctx.bridge.call(chat.send(cid, text, files), None, failed)
+            self.ctx.bridge.call(chat.send(cid, text, files), on_started, failed)
 
         if self.conversation_id is None:
 

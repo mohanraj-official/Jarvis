@@ -4,6 +4,29 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-19: Phase 9: Voice assistant (v0.9.0)
+- **New dependencies (owner-approved):**
+  - Python packages: faster-whisper, ctranslate2, onnxruntime, PyAV, sounddevice, piper-tts (GPL-3.0, run only as a separate process), winrt speech bindings.
+  - Models, pinned and checksum-verified (`config/voice_assets.toml`): Whisper base.en (148 MB) and small (486 MB, for Tamil), the Piper British English voice (63 MB) and the "Hey Jarvis" wake word (4 MB).
+- **Talking to JARVIS:**
+  - hold `Ctrl+Alt+Space` anywhere, or click the mic button;
+  - what you said appears in the message box and is sent after 1.5 s (edit it or press "Don't send");
+  - answers are read aloud.
+- **Tamil:** choose Tamil on the Voice page for recognition (small model). Tamil answers are spoken by the Windows Tamil voice once you add it in Windows Settings.
+- **Optional modes** (all off by default): "Hey Jarvis" wake word, conversation mode (listens for a follow-up), barge-in (interrupt by speaking; use headphones).
+- **Privacy:**
+  - the microphone is open only while JARVIS listens; its state is always shown (header, overlay, tray);
+  - `Ctrl+Alt+M` or the tray turns it off at once;
+  - no audio is saved unless you turn on debug recording (24 h);
+  - approvals are never given by voice.
+- **Voice page** (`Ctrl+0`): models, devices with a level meter, speaker test, language, voices, latency.
+- **Fixed during the phase:** a speech worker that died between requests was replaced without counting as a crash, so the give-up rule never triggered for it. Also, end-of-speech was reported on every frame after the pause.
+- **Measured:**
+  - end of speech to first spoken word 5.0–6.4 s (target 8 s);
+  - wake word 1.5 % of one core (limit 5 %);
+  - stop speaking 136 ms;
+  - GUI stall while transcribing 30 s of speech: 12 ms.
+
 ### 2026-11-19: Phase 8: Personal memory (v0.8.0)
 - **New dependency:** python-docx 1.2.0 (MIT) with lxml 6.1.3 (BSD), to read Word files. No model download: by ADR-009, search is keyword-based (SQLite FTS5) until a test with your real queries shows it isn't enough.
 - **Memory:**

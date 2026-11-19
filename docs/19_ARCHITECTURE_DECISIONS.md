@@ -218,3 +218,30 @@ The core loop thread is now a daemon thread and aiosqlite's worker thread is mar
 - SC-08 works without depending on the model.
 - A misclassified kind can be fixed with one click.
 - The parser is conservative: anything it does not recognise is not saved.
+
+### ADR-030 Tamil support: Whisper small + Windows voices through WinRT (Phase 9, 2026-11-19)
+**Context:** The owner needs Tamil. Whisper base is weak in Tamil, and Piper has no Tamil voice.
+**Decision:**
+- **Recognition:** English uses base.en (fast). Tamil and "detect the language" use the multilingual small model (486 MB, owner-approved). The worker keeps one model loaded at a time.
+- **Speech output:** sentences in Tamil script are read by a Windows Tamil voice (*Microsoft Valluvar*, a free Windows language feature the user adds) through the WinRT speech API (`winrt-*` MIT bindings), which also reaches the newer voices that SAPI cannot. English stays on Piper.
+
+**Consequences:**
+- About 634 MB of speech models.
+- Tamil output depends on a Windows component the user installs.
+- Tamil accuracy is unmeasured until the owner tries it (LIM-33).
+
+### ADR-031 Wake word without the openwakeword package (Phase 9, 2026-11-19)
+**Decision:** run openWakeWord's published ONNX models (mel-spectrogram, embedding, hey_jarvis) directly with onnxruntime, reproducing its streaming feature pipeline (80 ms chunks, 76-frame window, 16 embeddings).
+**Rejected:** `pip install openwakeword`, which pulls scipy and scikit-learn (~45 MB) used only for training.
+**Consequences:**
+- A small module (`voice/wakeword.py`) we maintain.
+- Verified: 0.999 on "Hey Jarvis" against < 0.3 on other speech, at 1.5 % of one core.
+
+### ADR-032 Voice goes through the chat composer (Phase 9, 2026-11-19)
+**Decision:**
+- A transcript is not executed or sent by the voice service. It is published, placed in the composer, and sent after a short, visible pause (editable, cancellable), then answered through the normal chat → tool → permission path.
+- Approvals are never given by voice.
+
+**Consequences:**
+- Misrecognised speech can be caught before it is sent.
+- Voice adds no new route to actions.

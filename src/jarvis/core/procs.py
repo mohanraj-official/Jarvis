@@ -341,6 +341,31 @@ class ProcessSupervisor:
         self._services[name] = managed
         return managed
 
+    async def start_pipe(
+        self,
+        argv: Sequence[str],
+        *,
+        cwd: Path | None = None,
+        env_overrides: Mapping[str, str] | None = None,
+        priority: Priority | None = None,
+    ) -> asyncio.subprocess.Process:
+        """A child that talks over stdin/stdout (voice workers, Piper). Same rules as every
+        child (argv only, no window, Job Object); the caller reads stdout *and* stderr and
+        must call :meth:`stop_pipe`."""
+        return await self._spawn(
+            argv,
+            cwd=cwd,
+            env_overrides=env_overrides,
+            priority=priority,
+            stdin=asyncio.subprocess.PIPE,
+        )
+
+    async def stop_pipe(self, proc: asyncio.subprocess.Process) -> None:
+        if proc.stdin is not None and not proc.stdin.is_closing():
+            with contextlib.suppress(Exception):
+                proc.stdin.close()
+        await self._terminate(proc, [])
+
     async def stop_service(self, name: str) -> None:
         managed = self._services.pop(name, None)
         if managed is not None:

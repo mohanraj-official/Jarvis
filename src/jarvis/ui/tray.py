@@ -1,8 +1,8 @@
 """System tray integration (FR-UI-004, docs/13 §8).
 
-Menu items present in Phase 2 are the ones that work now. "Pause listening" arrives with the
-voice assistant (Phase 9) and "Stop everything" with security hardening (Phase 16); they are
-not shown before then.
+Menu items present in Phase 2 are the ones that work now. "Pause listening" (voice kill
+switch) arrived with Phase 9 and is shown once speech recognition is installed; "Stop
+everything" arrives with security hardening (Phase 16).
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ class TrayController(QObject):
     open_main = Signal()
     toggle_floating = Signal()
     quit_requested = Signal()
+    voice_toggled = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -40,8 +41,12 @@ class TrayController(QObject):
         self.act_floating.triggered.connect(self.toggle_floating)
         self.act_quit = QAction("Turn off JARVIS", self.menu)
         self.act_quit.triggered.connect(self.quit_requested)
+        self.act_voice = QAction("Pause listening", self.menu)
+        self.act_voice.triggered.connect(self.voice_toggled)
+        self.act_voice.setVisible(False)
         self.menu.addAction(self.act_open)
         self.menu.addAction(self.act_floating)
+        self.menu.addAction(self.act_voice)
         self.menu.addSeparator()
         self.menu.addAction(self.act_quit)
         self.tray.setContextMenu(self.menu)
@@ -62,6 +67,11 @@ class TrayController(QObject):
 
     def set_hotkey_hint(self, combo: str | None) -> None:
         self.act_floating.setText(f"Floating assistant\t{combo}" if combo else "Floating assistant")
+
+    def set_voice(self, available: bool, on: bool, combo: str | None = None) -> None:
+        text = "Pause listening" if on else "Turn voice on"
+        self.act_voice.setText(f"{text}\t{combo}" if combo else text)
+        self.act_voice.setVisible(available)
 
     def set_state(self, state: TrayState, detail: str = "") -> None:
         self._state, self._detail = state, detail

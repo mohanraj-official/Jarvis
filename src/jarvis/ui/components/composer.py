@@ -39,6 +39,7 @@ class Composer(QFrame):
     stop_requested = Signal()
     typing = Signal()  # debounced: user is composing (used to pre-warm the model)
     profile_changed = Signal(str)
+    mic_clicked = Signal()
 
     def __init__(self, parent: QWidget | None = None, *, compact: bool = False) -> None:
         super().__init__(parent)
@@ -72,6 +73,15 @@ class Composer(QFrame):
         self.status = Label("", "secondary")
         self.status.setVisible(False)
         row.addWidget(self.status, 1)
+        self.mic_btn = IconButton(
+            "mic",
+            "Talk to JARVIS (or hold Ctrl+Alt+Space)",
+            size=18,
+            on_click=self.mic_clicked.emit,
+        )
+        self.mic_btn.setAccessibleName("Talk")
+        self.mic_btn.hide()  # shown once speech recognition is installed
+        row.addWidget(self.mic_btn, 0, Qt.AlignmentFlag.AlignBottom)
         self.send_btn = IconButton("send", "Send (Enter)", size=18, on_click=self._submit_click)
         self.stop_btn = IconButton(
             "stop", "Stop answering (Ctrl+.)", size=18, on_click=self.stop_requested.emit
@@ -117,6 +127,13 @@ class Composer(QFrame):
         self.setToolTip("" if available else reason)
         self.status.setText("" if available else reason)
         self.status.setVisible(not available)
+
+    def set_mic(self, available: bool, active: bool = False, tip: str = "") -> None:
+        self.mic_btn.setVisible(available)
+        self.mic_btn.setProperty("active", "true" if active else "false")
+        _repolish(self.mic_btn)
+        if tip:
+            self.mic_btn.setToolTip(tip)
 
     def set_streaming(self, streaming: bool) -> None:
         self._streaming = streaming

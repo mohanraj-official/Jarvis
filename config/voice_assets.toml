@@ -1,0 +1,111 @@
+# Voice model files (Phase 9). Downloaded only after the owner approved them (2026-11-19).
+# Every URL is pinned to an immutable revision. `sha256` is the publisher's checksum where one is
+# published (Hugging Face LFS files); for small files without a published checksum it was
+# recorded at the first approved download and is enforced from then on. A file whose size or
+# checksum does not match is deleted and reported, never used.
+#
+# [assets.<id>]
+#   group    = which feature needs it (stt_en, stt_multi, piper, wakeword)
+#   dest     = path under <models>/voice/
+#   licence  = shown on the Voice page
+
+version = 1
+
+# -- Speech recognition: faster-whisper base.en (English, MIT) ---------------------------------
+[assets.whisper_base_en_model]
+group = "stt_en"
+url = "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/model.bin"
+dest = "whisper/base.en/model.bin"
+size = 145216508
+sha256 = "2a166925539a16005f14ff328359f9b9adb9dc4fb631bb3b227526862e93e2ef"
+licence = "MIT"
+[assets.whisper_base_en_config]
+group = "stt_en"
+url = "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/config.json"
+dest = "whisper/base.en/config.json"
+size = 2227
+sha256 = "f3bc3821e9fc76a27bae538e11ae5b677dcdd352b4600429ce7951d398569aeb"
+licence = "MIT"
+[assets.whisper_base_en_tokenizer]
+group = "stt_en"
+url = "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/tokenizer.json"
+dest = "whisper/base.en/tokenizer.json"
+size = 2128466
+sha256 = "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df"
+licence = "MIT"
+[assets.whisper_base_en_vocab]
+group = "stt_en"
+url = "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/vocabulary.txt"
+dest = "whisper/base.en/vocabulary.txt"
+size = 422309
+sha256 = "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf"
+licence = "MIT"
+
+# -- Speech recognition: faster-whisper small (multilingual incl. Tamil, MIT) -------------------
+[assets.whisper_small_model]
+group = "stt_multi"
+url = "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/model.bin"
+dest = "whisper/small/model.bin"
+size = 483546902
+sha256 = "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"
+licence = "MIT"
+[assets.whisper_small_config]
+group = "stt_multi"
+url = "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/config.json"
+dest = "whisper/small/config.json"
+size = 2370
+sha256 = "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"
+licence = "MIT"
+[assets.whisper_small_tokenizer]
+group = "stt_multi"
+url = "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/tokenizer.json"
+dest = "whisper/small/tokenizer.json"
+size = 2203239
+sha256 = "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"
+licence = "MIT"
+[assets.whisper_small_vocab]
+group = "stt_multi"
+url = "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/vocabulary.txt"
+dest = "whisper/small/vocabulary.txt"
+size = 459861
+sha256 = "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+licence = "MIT"
+
+# -- Speech output: Piper voice en_GB northern_english_male medium (CC BY-SA 4.0) ---------------
+[assets.piper_en_gb_nem_model]
+group = "piper"
+url = "https://huggingface.co/rhasspy/piper-voices/resolve/04ca88f5685ca5253c701af3687e155b113bd512/en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx"
+dest = "piper/en_GB-northern_english_male-medium.onnx"
+size = 63201294
+sha256 = "57a219ae8e638873db7d18893304be5069c42868f392bb95c3ff17f0690d0689"
+licence = "CC BY-SA 4.0 (dataset: OpenSLR 83)"
+[assets.piper_en_gb_nem_config]
+group = "piper"
+url = "https://huggingface.co/rhasspy/piper-voices/resolve/04ca88f5685ca5253c701af3687e155b113bd512/en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx.json"
+dest = "piper/en_GB-northern_english_male-medium.onnx.json"
+size = 4847
+sha256 = "69557ed3d974463453e9b0c09dd99a7ed0e52b8b87b64b357dbeeb2540a97d47"
+licence = "CC BY-SA 4.0 (dataset: OpenSLR 83)"
+
+# -- Wake word: openWakeWord v0.5.1 models (CC BY-NC-SA 4.0: personal, non-commercial use) -----
+[assets.oww_melspectrogram]
+group = "wakeword"
+url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx"
+dest = "wakeword/melspectrogram.onnx"
+size = 1087958
+sha256 = "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f"
+licence = "Apache-2.0"
+[assets.oww_embedding]
+group = "wakeword"
+url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx"
+dest = "wakeword/embedding_model.onnx"
+size = 1326578
+sha256 = "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f"
+licence = "Apache-2.0"
+[assets.oww_hey_jarvis]
+group = "wakeword"
+url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/hey_jarvis_v0.1.onnx"
+dest = "wakeword/hey_jarvis_v0.1.onnx"
+size = 1271370
+sha256 = "94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb"
+licence = "CC BY-NC-SA 4.0 (personal, non-commercial use only)"

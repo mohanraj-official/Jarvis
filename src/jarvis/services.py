@@ -44,6 +44,8 @@ from jarvis.tools.executor import ToolExecutor
 from jarvis.tools.limits import Limits
 from jarvis.tools.registry import ToolRegistry
 from jarvis.tools.undo import UndoStore
+from jarvis.voice.assets import VoiceAssets, load_manifest
+from jarvis.voice.voice_service import VoiceService
 
 log = logging.getLogger(__name__)
 
@@ -66,6 +68,7 @@ class Services:
     elevation: ElevationClient
     browser: BrowserService
     memory: MemoryService
+    voice: VoiceService
     migration: migrate.MigrationReport
     interrupted_tasks: list[str]
 
@@ -76,6 +79,10 @@ class Services:
         shutdown-hook timeout, and the database is always closed (shielded from cancellation).
         """
         self.chat.close()
+        try:
+            await asyncio.wait_for(self.voice.close(), 5.0)  # microphone closed first
+        except Exception:
+            log.exception("voice did not close cleanly")
         await self.security.close()  # deny anything still waiting for approval
         self.elevation.close()  # remove the session key folder
         try:
@@ -185,6 +192,12 @@ async def build_services(
         "Saved memories (yours to view, edit and delete on the Memory page), keyword search "
         "over memories, chats and indexed documents.",
     )
+    manifest = await asyncio.to_thread(load_manifest, paths.config / "voice_assets.toml")
+    voice = VoiceService(
+        procs, bus, store, VoiceAssets(manifest, paths.models / "voice"), capabilities,
+        paths.data / "voice_debug",
+    )  # fmt: skip
+    await voice.start()
     have_browser = browsers_installed()
     capabilities.set(
         "browser",
@@ -229,6 +242,7 @@ async def build_services(
         elevation=elevation,
         browser=browser,
         memory=memory,
+        voice=voice,
         migration=report,
         interrupted_tasks=interrupted,
     )

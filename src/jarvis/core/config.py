@@ -153,6 +153,35 @@ class MemorySettings(_Section):
     db_warning_gb: float = Field(default=1.0, gt=0)
 
 
+class VoiceSettings(_Section):
+    """Voice (Phase 9). Off until the user turns it on; audio is never stored unless
+    ``debug_recording`` is on (kept 24 h)."""
+
+    enabled: bool = False
+    input_device: str = ""  # device name; "" = Windows default
+    output_device: str = ""
+    language: Literal["en", "ta", "auto"] = "en"  # en → base.en; ta / auto → small (multilingual)
+    push_to_talk_hotkey: str = "Ctrl+Alt+Space"
+    mute_hotkey: str = "Ctrl+Alt+M"  # kill switch
+    wake_word: bool = False  # "Hey Jarvis" (CC BY-NC-SA model: personal use)
+    wake_threshold: float = Field(default=0.6, ge=0.1, le=0.99)
+    continuous: bool = False  # listen for a follow-up after each spoken answer
+    follow_up_s: float = Field(default=8.0, ge=2.0, le=30.0)
+    barge_in: bool = False  # interrupt JARVIS by speaking (needs headphones: speakers echo)
+    speak_replies: bool = True  # read answers to voice questions aloud
+    auto_send: bool = True
+    send_delay_s: float = Field(default=1.5, ge=0.0, le=10.0)
+    silence_ms: int = Field(default=700, ge=300, le=3000)
+    max_utterance_s: int = Field(default=30, ge=5, le=120)
+    piper_voice: str = "en_GB-northern_english_male-medium"
+    windows_voice: str = ""  # English fallback voice id/name ("" = first English voice)
+    tamil_voice: str = ""  # "" = first Tamil (ta-IN) Windows voice, if installed
+    speech_rate: float = Field(default=1.0, ge=0.5, le=2.0)
+    volume: float = Field(default=1.0, ge=0.1, le=1.0)
+    stt_threads: int = Field(default=4, ge=1, le=8)
+    debug_recording: bool = False
+
+
 class Settings(_Section):
     version: int = SETTINGS_VERSION
     general: GeneralSettings = Field(default_factory=GeneralSettings)
@@ -166,6 +195,7 @@ class Settings(_Section):
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     browser: BrowserSettings = Field(default_factory=BrowserSettings)
     memory: MemorySettings = Field(default_factory=MemorySettings)
+    voice: VoiceSettings = Field(default_factory=VoiceSettings)
 
 
 Listener = Callable[[Settings, set[str]], None]

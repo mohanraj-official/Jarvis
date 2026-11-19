@@ -26,6 +26,7 @@ def test_window_shows_only_implemented_pages(desktop, qtbot) -> None:
         "memory",
         "projects",
         "monitor",
+        "voice",
         "models",
         "permissions",
         "activity",

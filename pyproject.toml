@@ -1,6 +1,6 @@
 [project]
 name = "jarvis"
-version = "0.8.0"
+version = "0.9.0"
 description = "JARVIS — local-first personal AI operating assistant for Windows"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -19,6 +19,14 @@ dependencies = [
     "comtypes>=1.4",
     "playwright>=1.50",
     "python-docx>=1.2.0",
+    "faster-whisper>=1.2.1",
+    "sounddevice>=0.5.6",
+    "piper-tts>=1.8.0",
+    "winrt-runtime>=4.2.0",
+    "winrt-windows-media-speechsynthesis>=4!10.0.28000.2957",
+    "winrt-windows-storage-streams>=4!10.0.28000.2957",
+    "winrt-windows-foundation>=4!10.0.28000.2957",
+    "winrt-windows-foundation-collections>=4!10.0.28000.2957",
 ]
 
 [project.scripts]

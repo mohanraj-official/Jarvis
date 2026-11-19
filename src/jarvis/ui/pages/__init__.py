@@ -14,6 +14,7 @@ def register_default_pages(registry: PageRegistry) -> None:
     from jarvis.ui.pages.settings import SettingsPage
     from jarvis.ui.pages.system_monitor import SystemMonitorPage
     from jarvis.ui.pages.tasks import TasksPage
+    from jarvis.ui.pages.voice import VoicePage
 
     registry.register(
         PageSpec(
@@ -35,6 +36,7 @@ def register_default_pages(registry: PageRegistry) -> None:
             "monitor", "System Monitor", "monitor", "System", SystemMonitorPage, shortcut="Ctrl+3"
         )
     )
+    registry.register(PageSpec("voice", "Voice", "mic", "System", VoicePage, shortcut="Ctrl+0"))
     registry.register(PageSpec("models", "Models", "cpu", "System", ModelsPage, shortcut="Ctrl+4"))
     registry.register(
         PageSpec(
