@@ -122,6 +122,22 @@ class SettingsPage(PageBase):
         keys.body.addLayout(grid)
         self.body.addWidget(keys)
 
+        # -- Image tools (Phase 12) --------------------------------------------------
+        images = Card()
+        images.body.addWidget(Label("Image tools", "heading"))
+        self.image_status = Label("", "secondary")
+        self.image_status.setWordWrap(True)
+        images.body.addWidget(self.image_status)
+        self.image_dl = Button("Download background-removal model (179 MB)", "secondary",
+                               on_click=self._download_image_models)  # fmt: skip
+        images.body.addWidget(self.image_dl)
+        self.comfy_status = Label("", "muted")
+        self.comfy_status.setWordWrap(True)
+        images.body.addWidget(self.comfy_status)
+        images.body.addWidget(Button("Check for ComfyUI", "ghost", on_click=self._check_comfy))
+        self.body.addWidget(images)
+        self._refresh_images()
+
         # -- Data -------------------------------------------------------------------
         data = Card()
         data.body.addWidget(Label("Data", "heading"))
@@ -258,3 +274,49 @@ class SettingsPage(PageBase):
     def _open_folder(path) -> None:
         path.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    # -- image tools ---------------------------------------------------------------------
+    def _refresh_images(self) -> None:
+        st = self.ctx.services.image_assets.status().get("bg_removal", {})
+        if st.get("installed"):
+            self.image_status.setText(
+                "Background removal is installed (ISNet, Apache-2.0). Convert, resize, rotate, crop, "
+                "compress, strip metadata, enhance and classic 2× enlarge need no download."
+            )
+        else:
+            self.image_status.setText(
+                "Convert, resize, rotate, crop, compress, strip metadata, enhance and classic 2× "
+                "enlarge work now. Background removal needs the ISNet model (179 MB, Apache-2.0)."
+            )
+        self.image_dl.setVisible(not st.get("installed"))
+        self._check_comfy()
+
+    def _download_image_models(self) -> None:
+        from jarvis.contracts.tasks import TaskSpec
+
+        assets = self.ctx.services.image_assets
+        spec = TaskSpec(kind="image.download", title="Download background-removal model",
+                        resource_class="io", priority=40, notify="always")  # fmt: skip
+
+        async def run(task_ctx) -> dict:
+            hashes = await assets.download(["bg_removal"], task_ctx.progress)
+            return {"files": len(hashes), "note": "restart JARVIS to enable the tool"}
+
+        async def submit():
+            return await self.ctx.services.tasks.submit(spec, run)
+
+        self.ctx.bridge.call(submit(), lambda _h: self.ctx.toast(
+            "Downloading", "Progress is on the Tasks page. Restart JARVIS when it is done."))  # fmt: skip
+
+    def _check_comfy(self) -> None:
+        from jarvis.integrations.comfyui import ComfyUI
+
+        def show(stats) -> None:
+            self.comfy_status.setText(
+                "ComfyUI detected on this computer: image.generate can use it."
+                if stats
+                else "Image generation: not detected. JARVIS can use a ComfyUI that you install and "
+                "run yourself (http://127.0.0.1:8188); it never installs one."
+            )
+
+        self.ctx.bridge.call(ComfyUI().detect(), show)

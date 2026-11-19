@@ -128,6 +128,10 @@ class ToolLoop:
                 "decision": result.decision,
                 "error": result.error.message if result.error else None,
                 "undo_id": (result.output or {}).get("undo_id"),
+                "inputs": [str(x) for x in (tc.arguments.get("paths") or [])[:8]]
+                if isinstance(tc.arguments.get("paths"), list)
+                else [],
+                "outputs": [str(x) for x in ((result.output or {}).get("outputs") or [])[:8]],
             }
         )
         return result

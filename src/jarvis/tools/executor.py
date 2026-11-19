@@ -441,5 +441,14 @@ class ToolExecutor:
                 duration_ms=result.duration_ms if result else None,
                 conversation_id=ctx.conversation_id,
                 undo_id=(result.output or {}).get("undo_id") if result else None,
+                inputs=_files(call.args.get("paths")),
+                outputs=_files((result.output or {}).get("outputs")) if result else [],
             ),
         )
+
+
+def _files(value) -> list[str]:
+    """Up to 8 file paths from a tool's arguments or output (for result previews)."""
+    if isinstance(value, list):
+        return [str(v) for v in value[:8] if isinstance(v, str)]
+    return []

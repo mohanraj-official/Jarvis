@@ -127,6 +127,7 @@ class MessageWidget(QFrame):
             card.set_status(
                 act["status"], act.get("decision"), act.get("error"), act.get("undo_id")
             )
+            card.set_files(act.get("inputs") or [], act.get("outputs") or [])
         self.body = MarkdownView(auto_height=True)
         self.body.setAccessibleName("JARVIS answer")
         lay.addWidget(self.body)
@@ -524,6 +525,7 @@ class ConversationView(QWidget):
         elif topic == "tool.completed":
             card = w.action_card(p["call_id"], p.get("title", p["tool"]), p["tool"])
             card.set_status(p["status"], p.get("decision"), p.get("error"), p.get("undo_id"))
+            card.set_files(p.get("inputs") or [], p.get("outputs") or [])
         elif topic == "approval.requested" and self.shows_inline(p.get("conversation_id")):
             req = ApprovalRequest.model_validate(p)
             w.action_card(req.call_id, req.title, req.tool).show_approval(req)

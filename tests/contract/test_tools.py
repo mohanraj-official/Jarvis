@@ -19,6 +19,7 @@ from jarvis.security.policy import load_policy
 from jarvis.tools.base import Tool, validate_spec
 from jarvis.tools.builtin import builtin_tools
 from jarvis.tools.builtin.dev import dev_tools
+from jarvis.tools.builtin.image import image_tools
 from jarvis.tools.builtin.memory import memory_tools
 from jarvis.tools.builtin.vision import vision_tools
 from jarvis.tools.builtin.web import web_tools
@@ -34,6 +35,7 @@ TOOLS = [
     *memory_tools(None),
     *vision_tools(None),
     *dev_tools(None),
+    *image_tools(None, None),
 ]  # fmt: skip
 POLICY = load_policy(Path(__file__).resolve().parents[2] / "config" / "permission_policy.toml")
 

@@ -1,0 +1,14 @@
+# Image model files (Phase 12). Downloaded only after the owner approved them (2026-11-19).
+# Same rules as voice_assets.toml: pinned URL, size, SHA-256 (recorded at the first approved
+# download when the publisher gives none), verified before use.
+
+version = 1
+
+# -- Background removal: ISNet general-use (DIS, Apache-2.0), ONNX as published by the rembg project
+[assets.isnet_general_use]
+group = "bg_removal"
+url = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx"
+dest = "bg/isnet-general-use.onnx"
+size = 178648008
+sha256 = "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a"
+licence = "Apache-2.0 (DIS / ISNet)"

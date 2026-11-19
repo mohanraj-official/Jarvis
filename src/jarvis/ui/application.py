@@ -153,6 +153,13 @@ class DesktopApp:
                 "They were running when JARVIS last stopped. See Tasks for details.",
                 "warning",
             )
+        # NFR-PERF-001: a full (generation-2) garbage collection walks every tracked object; with
+        # ~115 k long-lived start-up objects it took ~70 ms on the GUI thread (measured, Phase 12).
+        # Freezing them after start-up moves them out of future collections.
+        import gc
+
+        gc.collect()
+        gc.freeze()
 
     # -- lifecycle --------------------------------------------------------------------
     def show(self, minimized: bool = False) -> None:

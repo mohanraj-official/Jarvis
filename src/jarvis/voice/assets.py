@@ -41,17 +41,19 @@ class Asset:
     licence: str
 
 
-def load_manifest(path: Path) -> list[Asset]:
+def load_manifest(path: Path, groups: dict[str, str] | None = None) -> list[Asset]:
+    """``groups``: allowed group ids → titles (voice groups by default; images pass theirs)."""
+    groups = GROUPS if groups is None else groups
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     out = []
     for aid, a in data.get("assets", {}).items():
-        if a["group"] not in GROUPS:
+        if a["group"] not in groups:
             raise ValueError(f"{aid}: unknown group {a['group']!r}")
         if not str(a["url"]).startswith("https://"):
             raise ValueError(f"{aid}: only https downloads are allowed")
         dest = Path(a["dest"])
         if dest.is_absolute() or ".." in dest.parts:
-            raise ValueError(f"{aid}: dest must stay inside the voice models folder")
+            raise ValueError(f"{aid}: dest must stay inside the models folder")
         out.append(Asset(aid, a["group"], a["url"], a["dest"], int(a["size"]), a.get("sha256", ""),
                          a.get("licence", "")))  # fmt: skip
     return out
@@ -65,10 +67,13 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-class VoiceAssets:
-    def __init__(self, manifest: list[Asset], root: Path) -> None:
+class VoiceAssets:  # also used for image models (Phase 12)
+    def __init__(
+        self, manifest: list[Asset], root: Path, groups: dict[str, str] | None = None
+    ) -> None:
         self.assets = manifest
-        self.root = root  # <models>/voice
+        self.root = root  # <models>/voice (or <models>/image)
+        self.groups = GROUPS if groups is None else groups
 
     def path(self, dest: str) -> Path:
         return self.root / dest
@@ -90,12 +95,12 @@ class VoiceAssets:
     def status(self) -> dict[str, dict[str, object]]:
         return {
             g: {
-                "title": GROUPS[g],
+                "title": self.groups[g],
                 "installed": self.installed(g),
                 "size": self.group_size(g),
                 "licences": sorted({a.licence for a in self.assets if a.group == g}),
             }
-            for g in GROUPS
+            for g in self.groups
             if any(a.group == g for a in self.assets)
         }
 

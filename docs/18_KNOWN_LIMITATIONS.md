@@ -64,3 +64,6 @@ Limitations known at Phase 0. Runtime bugs go to `KNOWN_ISSUES.md`; this file co
 | LIM-41 | Projects without a `.venv` or `pyproject.toml` run with a Python found on PATH (outside JARVIS's environment), which may lack their dependencies | Create the project's environment with `uv_venv` / `uv_sync` (asked) |
 | LIM-42 | Merge conflicts and diverged branches are reported, never resolved; pull is fast-forward only | Resolve in your editor or terminal |
 | LIM-43 | Secret files (`.env`, keys) are refused outright; asking per file to let JARVIS read one is not built | Paste the needed (non-secret) values into chat yourself |
+| LIM-44 | Background-removal quality is measured on synthetic product photos only (IoU ≥ 0.989); hair, glass, low contrast and busy scenes are harder | Check results in the before/after view; owner check M12-03 with real photos |
+| LIM-45 | No AI upscaling: "Enlarge" is classic resizing with sharpening and does not add detail | Deferred until an official ONNX release of a suitable model exists |
+| LIM-46 | No local text-to-image (owner skipped the experiment); no video generation at all on this hardware | A self-installed ComfyUI can be used; JARVIS says so honestly (SC-20) |

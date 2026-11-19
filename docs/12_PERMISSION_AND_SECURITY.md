@@ -238,3 +238,12 @@ Tray item *Stop everything* and hotkey `Ctrl+Alt+Shift+J`: cancels all tasks, cl
   - push shows the remote, URL and every outgoing commit, and is asked every time (EXTERNAL_COMMUNICATION).
 - **GitHub:** the personal access token goes from the password field straight to Windows Credential Manager (the field is cleared at once). It is checked with `/user`, only ever sent as the `Authorization` header to `api.github.com`, and never shown to the model or logged.
 - **Untrusted text:** file contents, command output and test output are untrusted. In the fix loop every patch is asked (no grants) because the model's input includes test output.
+
+## 18. Implementation notes (Phase 12, 2026-11-19)
+- **Permissions:**
+  - image tools are `image.*` = ask (session or "Always allow" grants possible);
+  - inputs are checked for read access by PathGuard; results go either to an output folder checked for write access, or next to the originals only if those folders allow changes (tool precheck);
+  - nothing is ever overwritten.
+- **Privacy:** `image.convert strip_metadata=true` removes EXIF (camera, GPS) and the colour profile. Generated or processed images stay on the laptop.
+- **Generation:** ComfyUI is contacted only on the loopback address and only if the user runs it. JARVIS never downloads or starts image-generation software by itself.
+- **Resources:** images over 50 MP are refused; the background-removal model is a pinned, checksum-verified download.

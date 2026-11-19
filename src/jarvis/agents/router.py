@@ -97,6 +97,18 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         r"images?|photos?|pictures?|png|jpe?g)\b",
         ["screen.what_is_here", "screen.ocr", "screen.capture", "image.describe"],
     ),
+    # Image tools (Phase 12): editing photos; generation only via a user-run ComfyUI.
+    "image_edit": (
+        r"\b(resize|crop|rotate|flip|compress|convert|enhance|sharpen|denoise|upscale|enlarge|"
+        r"background|bg|transparent|metadata|exif|thumbnails?|jpe?g|png|webp|photos?|images?|pictures?)\b",
+        ["image.convert", "image.resize", "image.transform", "image.enhance", "image.remove_background",
+         "image.upscale", "fs.list", "fs.search"],
+    ),
+    "image_gen": (
+        r"\b(generate|draw|paint|create|make|render)\b.*\b(image|picture|photo|art|logo|video|clip|animation)\b|"
+        r"\b(text-to-(image|video)|stable diffusion|sdxl|midjourney|dall-?e)\b",
+        ["image.generate"],
+    ),
     "install": (
         r"\b(install|uninstall|setup|service|spooler)\b",
         ["cmd.run_template", "elevated.winget_install", "elevated.winget_uninstall", "elevated.service_control"],

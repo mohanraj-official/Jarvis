@@ -4,6 +4,21 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-19: Phase 12: Image tools (v0.12.0)
+- **New (owner-approved):** the ISNet background-removal model (179 MB, Apache-2.0, checksum pinned). No new Python packages.
+- **Ask in chat to work on one photo or up to 500:**
+  - convert or compress (JPEG, PNG, WebP…);
+  - strip camera/GPS data;
+  - resize, rotate, flip, crop;
+  - enhance (contrast, sharpen, noise);
+  - remove backgrounds (about 1 s per photo);
+  - enlarge 2× (classic, not AI).
+- **Results:** saved next to the originals as `name-jarvis.ext` (never overwritten), with progress, cancel and a preview of the output names.
+- **Chat cards** show thumbnails; click one to compare before and after.
+- **Image generation:** only through a ComfyUI you run yourself. Otherwise JARVIS explains why (video generation is not possible on this hardware).
+- **Skipped or deferred by your choice:** experimental local text-to-image; AI upscaling (no official model release).
+- **Fixed:** occasional 100–170 ms interface hiccups. Measured as Python's full garbage collection walking about 115,000 start-up objects on the interface thread (up to about 70 ms); start-up objects are now frozen (`gc.freeze()`), and the longest gap in the final run was 21 ms.
+
 ### 2026-11-19: Phase 11: Software development agent (v0.11.0)
 - **No new downloads or packages:** uses the installed qwen3:4b (your choice), Git and uv.
 - **Code page:**

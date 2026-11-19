@@ -8,8 +8,11 @@ approves a destructive action).
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from pathlib import Path
+
+from PySide6.QtCore import QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QIcon, QPixmap
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from jarvis.contracts.approvals import ApprovalRequest
 from jarvis.ui.components.approval_dialog import BUTTONS, RISK_TEXT
@@ -26,6 +29,7 @@ STATUS = {
     "cancelled": ("Cancelled", "neutral"),
     "timeout": ("Timed out", "danger"),
 }
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
 DECISION_TEXT = {
     "rejected_user": "You declined.",
     "timed_out_approval": "No answer in time, so it was not done.",
@@ -74,6 +78,7 @@ class ActionCard(QFrame):
         row.addWidget(self.undo_btn)
         lay.addLayout(row)
         self.buttons: dict[str, Button] = {}
+        self._thumbs = None
 
     # -- status ---------------------------------------------------------------------------
     def set_status(
@@ -93,6 +98,43 @@ class ActionCard(QFrame):
             self.clear_approval()
         self.undo_id = undo_id if status == "ok" else None
         self.undo_btn.setVisible(self.undo_id is not None)
+
+    # -- image results (Phase 12) ---------------------------------------------------------------
+    def set_files(self, inputs: list[str], outputs: list[str]) -> None:
+        """Thumbnails of created images; click one to compare it with its original."""
+        imgs = [o for o in outputs if Path(o).suffix.lower() in IMAGE_EXT and Path(o).is_file()]
+        if not imgs or self._thumbs is not None:
+            return
+        row = QHBoxLayout()
+        row.setSpacing(t.SPACE_1)
+        for i, out in enumerate(imgs[:4]):
+            src = inputs[i] if i < len(inputs) else None
+            thumb = QPushButton()
+            thumb.setFlat(True)
+            pix = QPixmap(out)
+            if pix.isNull():
+                continue
+            thumb.setIcon(QIcon(pix.scaled(72, 72, Qt.AspectRatioMode.KeepAspectRatio,
+                                           Qt.TransformationMode.SmoothTransformation)))  # fmt: skip
+            thumb.setIconSize(QSize(72, 72))
+            thumb.setToolTip(f"{out}\nClick to compare with the original")
+            thumb.setAccessibleName(f"Result {Path(out).name}")
+            thumb.clicked.connect(lambda _c=False, s=src, o=out: self._compare(s, o))
+            row.addWidget(thumb)
+        more = len(outputs) - min(4, len(imgs))
+        if more > 0:
+            row.addWidget(Label(f"+{more} more", "muted"))
+        row.addStretch(1)
+        folder = Button("Open folder", "ghost", icon_name="folder",
+                        on_click=lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(imgs[0]).parent))))  # fmt: skip
+        row.addWidget(folder)
+        self._thumbs = row
+        self.layout().insertLayout(self.layout().count() - 1, row)
+
+    def _compare(self, src: str | None, out: str) -> None:
+        from jarvis.ui.components.compare_view import CompareDialog
+
+        CompareDialog(src, out, self.window()).exec()
 
     # -- inline approval --------------------------------------------------------------------
     def show_approval(self, req: ApprovalRequest) -> None:

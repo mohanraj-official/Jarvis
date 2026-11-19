@@ -171,3 +171,5 @@ class ToolCallSummary(BaseModel):
     duration_ms: int | None = None
     conversation_id: str | None = None
     undo_id: str | None = None
+    inputs: list[str] = []  # image tools: source files (thumbnails / before-after)
+    outputs: list[str] = []  # files the call created

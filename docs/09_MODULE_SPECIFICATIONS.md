@@ -421,6 +421,30 @@ Tools: `image.convert` L2 · `image.resize` L2 · `image.enhance` L2 · `image.r
 Outputs never overwrite originals (suffix `-jarvis` or chosen folder).
 **Covers:** FR-IMG-001…007.
 
+**As implemented (Phase 12):**
+- **`media/image.py` (Pillow):**
+  - open with EXIF orientation applied (and reset to 1 on save, so a photo is never rotated twice);
+  - the ICC profile is kept unless metadata is stripped;
+  - format options: JPEG quality/progressive, WebP quality, PNG optimise; transparency becomes white for JPEG and BMP;
+  - output is written to a temporary name and renamed;
+  - 50 MP limit (also bounds Pillow's decompression-bomb check);
+  - operations: resize (width/height/scale/longest side), rotate (clockwise), flip, crop, enhance (1 % auto-contrast, unsharp mask, median denoise; alpha kept), classic 2×/3×/4× enlarge (Lanczos + light unsharp; *not* AI);
+  - naming: `<name>-jarvis.<ext>`, then `-jarvis-2` …; never overwrites.
+- **`media/bg_removal.py`:**
+  - ISNet ONNX session reused, 4 threads, one inference at a time;
+  - DIS preprocessing (1024², mean 0.485/0.456/0.406, std 1);
+  - min–max normalised mask, resized back, refined (snap > 0.95 / < 0.05, 0.6 px blur);
+  - the mask becomes the alpha channel.
+- **`integrations/comfyui.py`:** loopback only (`127.0.0.1:8188`). It detects ComfyUI, takes the first checkpoint, submits the standard text-to-image graph, polls the history and downloads the image. It never installs or starts ComfyUI.
+- **Tools:**
+  - `image.convert` (format, quality, strip metadata), `image.resize`, `image.transform` (rotate/flip/crop), `image.enhance`, `image.remove_background`, `image.upscale` (classic): L2, batch ≤ 500 with preview (planned output names), progress, cancel and pause, `cpu_heavy`; a broken file is skipped, not fatal;
+  - outputs next to the originals require their folder to allow changes (precheck), or an output folder (write) is given;
+  - `image.generate`: only when ComfyUI is detected. Otherwise the precheck explains honestly that local generation is not installed and that video is impossible on this hardware (SC-20).
+  - Image understanding stays `image.describe` (Phase 10, FR-IMG-007).
+- **UI:** no new page (as planned).
+  - Image tool action cards show up to 4 result thumbnails; a click opens a before/after view with a slider and a checkerboard behind transparency; "Open folder".
+  - Settings → Image tools: model status and Download, ComfyUI detection.
+
 ---
 
 ## M13 Audio & video (`jarvis.media.av`) — Phase 13

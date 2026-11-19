@@ -274,3 +274,15 @@ The core loop thread is now a daemon thread and aiosqlite's worker thread is mar
 - JARVIS's installation can never be a dev workspace.
 
 **Consequences:** installing project dependencies never changes JARVIS. A live test checks that `uv sync` of a FastAPI project leaves JARVIS's site-packages untouched.
+
+### ADR-036 Image tools without new dependencies; generation only through ComfyUI (Phase 12, 2026-11-19)
+**Decision:**
+- Classic operations use Pillow.
+- Background removal runs the ISNet ONNX model directly with onnxruntime (already installed for voice), without the `rembg` package and its dependencies.
+- AI upscaling is deferred: no official ONNX release exists, and community conversions are not trusted.
+- The experimental OpenVINO text-to-image path was not installed (owner's choice). Generation works only through a ComfyUI the user runs on localhost.
+
+**Consequences:**
+- No new packages.
+- One 179 MB model.
+- An honest "not available" answer for generation and video requests.

@@ -41,3 +41,5 @@ Runtime bugs, unresolved risks and open questions. Structural constraints live i
 | KI-035 | Limitation | Low | Looking at a new image with the vision model takes about 35–50 s on this laptop (LIM-36). | Accepted | Ask text questions about the screen (OCR is instant) |
 | KI-036 | Not tested | Low | GitHub repo/issue/PR creation is tested only against a mock server; it needs your token to try for real. | Open | Code page → GitHub → Connect, then M11-06 |
 | KI-037 | Limitation | Medium | The local 4B model handles small fixes; larger changes are unreliable (LIM-40). | Accepted | Review every patch; assign a coder model later if wanted |
+| KI-038 | Not measured | Low | Background removal was measured on synthetic product photos only (LIM-44). | Open | `tests/manual/phase12.md` M12-03 |
+| KI-039 | Not built | Low | AI upscaling and local text-to-image are not available (LIM-45/46; owner's choice). | Accepted | Classic enlarge; ComfyUI if you install it |

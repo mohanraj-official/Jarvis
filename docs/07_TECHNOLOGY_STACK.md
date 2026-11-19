@@ -92,6 +92,14 @@ The `openwakeword` package itself is **not** installed: it pulls scipy and sciki
 | winrt Windows.Media.Ocr / Graphics.Imaging / Globalization | 10.0.28000 | MIT | Windows' built-in OCR (no model download) — **ADR-016 verified on Python 3.13; RapidOCR not needed** |
 | qwen3-vl:2b-instruct (Ollama) | 1.93 GB | Apache-2.0 | Vision profile: describing images and screens (replaced the thinking variant, ADR-033) |
 
+### 1.4 Installed in Phase 12 (image tools, owner-approved 2026-11-19)
+| Package / model | Version | Licence | Why |
+|---|---|---|---|
+| (no new Python packages) | — | — | Pillow, numpy and onnxruntime were already installed |
+| ISNet general-use (DIS) ONNX, from the rembg project's v0.0.0 release | 178.6 MB, SHA-256 pinned in `config/image_assets.toml` | Apache-2.0 | Background removal |
+| *Not installed:* OpenVINO 2026.4 + openvino-genai, LCM-Dreamshaper-v7 int8 | ~90 MB + 2.3 GB | Apache-2.0; model card MIT (Dreamshaper base: CreativeML OpenRAIL-M) | Experimental text-to-image, skipped by the owner |
+| *Not installed:* Real-ESRGAN ONNX | — | BSD-3 (original) | No official ONNX release; deferred |
+
 ## 2. Alternatives considered
 
 | Need | Chosen | Alternatives | Why not chosen |

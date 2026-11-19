@@ -184,13 +184,13 @@ Last updated: 2026-11-19 (Phase 3 complete).
 
 | ID | Requirement | Pri | Phase | Status | Evidence |
 |---|---|---|---|---|---|
-| FR-IMG-001 | Convert, resize, crop, rotate, compress, metadata strip (Pillow) | P0 | 12 | Planned | — |
-| FR-IMG-002 | Background removal (ONNX model) | P0 | 12 | Planned | — |
-| FR-IMG-003 | Enhancement: auto-contrast, sharpen, denoise (classic) | P1 | 12 | Planned | — |
-| FR-IMG-004 | Upscale 2× with small ONNX model | P2 | 12 | Planned | — |
-| FR-IMG-005 | Experimental text-to-image (OpenVINO, distilled 512 px model) behind "Experimental" flag with time estimate | P2 | 12 | Planned | — |
-| FR-IMG-006 | Optional ComfyUI backend connector (user-installed, localhost) | P2 | 12 | Planned | — |
-| FR-IMG-007 | Image understanding delegates to VIS | P0 | 12 | Planned | — |
+| FR-IMG-001 | Convert, resize, crop, rotate, compress, metadata strip (Pillow) | P0 | 12 | Implemented & tested | image.convert/resize/transform (+ compress, strip metadata), EXIF orientation, ICC, no-overwrite naming; `tests/unit/media/test_image_ops.py`, `test_convert_batch_skips_broken_files` |
+| FR-IMG-002 | Background removal (ONNX model) | P0 | 12 | Implemented & tested | ISNet ONNX (Apache-2.0); IoU ≥ 0.95 on 10 fixtures (measured 0.989–0.999); SC-13 batch with progress and cancel; `tests/integration/test_bg_removal.py` |
+| FR-IMG-003 | Enhancement: auto-contrast, sharpen, denoise (classic) | P1 | 12 | Implemented & tested | image.enhance (auto-contrast, unsharp, median denoise; alpha kept); before/after view; `test_enhance_keeps_alpha_and_upscale`, `test_compare_dialog_slider` |
+| FR-IMG-004 | Upscale 2× with small ONNX model | P2 | 12 | Deferred (classic 2× provided) | no official ONNX Real-ESRGAN-class release; `image.upscale` is classic Lanczos + sharpening, labelled not-AI (owner's choice) |
+| FR-IMG-005 | Experimental text-to-image (OpenVINO, distilled 512 px model) behind "Experimental" flag with time estimate | P2 | 12 | Not implemented (owner skipped) | OpenVINO + LCM-Dreamshaper-v7 int8 (2.3 GB) offered with size/RAM/licence; owner chose to skip; image.generate explains honestly (SC-20) |
+| FR-IMG-006 | Optional ComfyUI backend connector (user-installed, localhost) | P2 | 12 | Implemented & tested | ComfyUI connector (loopback only, user-installed); `test_comfyui_generate_with_mock`; not tried with a real ComfyUI |
+| FR-IMG-007 | Image understanding delegates to VIS | P0 | 12 | Implemented & tested | image understanding = image.describe (Phase 10 vision model) |
 
 ## MED — Audio and video (Phase 13)
 

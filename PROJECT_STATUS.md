@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Last updated | 2026-11-19 |
-| Current phase | **Phase 11: Software development agent. Completed** |
+| Current phase | **Phase 12: Image tools. Completed** |
 | Current module | None in progress |
-| Next phase | Phase 12: Image tools (see `NEXT_STEP.md`) |
-| Overall implementation status | MVP plus browser automation and personal memory: JARVIS chats, acts on the laptop through tools, searches and reads the web in its own Chrome window, remembers what you choose, and talks: push-to-talk or "Hey Jarvis", local speech recognition (English and Tamil) and spoken answers, and looks at the screen or images when asked (Windows OCR + a local vision model, every capture visible, password managers never captured). It also works on code projects you register: reviewed patches with backups, tests, templates and git (push asked every time). Every action is checked, approved where needed and audited; voice never approves anything. Image tools are next |
+| Next phase | Phase 13: Audio and video (see `NEXT_STEP.md`) |
+| Overall implementation status | MVP plus browser automation and personal memory: JARVIS chats, acts on the laptop through tools, searches and reads the web in its own Chrome window, remembers what you choose, and talks: push-to-talk or "Hey Jarvis", local speech recognition (English and Tamil) and spoken answers, and looks at the screen or images when asked (Windows OCR + a local vision model, every capture visible, password managers never captured). It also works on code projects you register: reviewed patches with backups, tests, templates and git (push asked every time). Every action is checked, approved where needed and audited; voice never approves anything. It edits images in batches (convert, resize, enhance, remove backgrounds), never overwriting originals. Audio and video are next |
 
 ## Completed
 | Phase | Deliverable | Evidence |
@@ -23,6 +23,7 @@
 | 9 | Voice: push-to-talk (`Ctrl+Alt+Space`) and mic button; faster-whisper in a worker process (base.en English, small for Tamil); Piper British voice + Windows voices (Tamil Valluvar once installed); optional "Hey Jarvis", conversation mode, barge-in; kill switch `Ctrl+Alt+M`/tray; mic open only while needed; transcripts go through the chat composer; Voice page and overlay | `tests/manual/phase09.md`, screenshots |
 | 10 | Screen & vision: capture (screen, window, area) with flash + pill on every capture; password managers / Windows Security / banking titles refused or blurred; Windows OCR (ms); qwen3-vl:2b-instruct for understanding (~40 s per new image); "what's on my screen?" tool (asked); Screenshot menu and image attachments in chat; viewer with OCR boxes | `tests/manual/phase10.md`, screenshots |
 | 11 | Software development: Code page (register folders, templates python_package / fastapi_service / static_site / pyside6_app with their own tests); overview, search, symbols; patches as reviewed diffs (per-file accept, backups, revert); tests/lint/uv through command templates in the project's own environment; fix-tests loop (≤ 3 rounds, each patch asked; live qwen3:4b fixed a bug in 27 s); git (push/pull asked every time, never forced); optional GitHub with a token in Credential Manager | `tests/manual/phase11.md`, screenshots |
+| 12 | Image tools: convert/compress/strip metadata, resize, rotate/flip/crop, enhance, classic 2× enlarge, background removal (ISNet, ~1 s/photo, IoU ≥ 0.989 on synthetic fixtures); batches ≤ 500 with preview, progress, cancel; never overwrites (`-jarvis`); thumbnails + before/after in chat; generation only via a user-run ComfyUI, honest answer otherwise (SC-20) | `tests/manual/phase12.md` |
 
 ## Installed models (owner-approved)
 | Profile | Model | Size | License | Measured |
@@ -31,8 +32,8 @@
 | Fast | qwen3:1.7b | 1.36 GB | Apache-2.0 | 20–26 tokens/s · first token 0.24–0.29 s · 1.9 GB RAM |
 
 ## Test status (last run 2026-11-19, `scripts\check.ps1`)
-- Unit 455 · architecture 959 · integration 197 · contract 176 · security 25 · UI 226 → **2 038 passed, 0 failed, 0 skipped**, including 27 live tests (real model, real desktop, real Chrome); they skip with a reason when something is missing or Windows is locked.
-- Wall-clock pass without coverage: real-model 1 100-token stream, longest GUI gap 29 ms (limit 100); GUI gap while 30 s of speech is transcribed 14 ms; memory search with 10 k memories + 100 k messages ≤ 186 ms (limit 300 ms).
+- Unit 470 · architecture 990 · integration 204 · contract 190 · security 25 · UI 232 → **2 110 passed, 0 failed, 1 skipped** (Notepad was open, so the Notepad test left your window alone), including 27 live tests (real model, real desktop, real Chrome); they skip with a reason when something is missing or Windows is locked.
+- Wall-clock pass without coverage: real-model 1 100-token stream, longest GUI gap 21 ms (limit 100; start-up objects frozen against GC pauses); GUI gap while 30 s of speech is transcribed 15 ms; memory search with 10 k memories + 100 k messages ≤ 186 ms (limit 300 ms).
 - ruff check PASS · ruff format PASS · coverage 84 %.
 
 ## Chat performance (measured, qwen3:4b-instruct)
@@ -45,9 +46,9 @@ Nothing.
 None.
 
 ## Outstanding issues
-See `KNOWN_ISSUES.md` (KI-001…KI-037). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
+See `KNOWN_ISSUES.md` (KI-001…KI-039). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
 - The iGPU is 38 % slower than the CPU, so it stays off.
-- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) Phase 7 M7-03…06, Phase 8 M8-03…08 (M8-08 is the ADR-009 search evaluation) Phase 9 M9-03…08 (your voice: push-to-talk, kill switch, wake word over 30 min, Tamil, barge-in, conversation mode) Phase 10 M10-03…06 (SC-09 by voice, screenshot questions, exclusions, viewer) and Phase 11 M11-03…06 (FastAPI project, fix loop, commit/push, optional GitHub).
+- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) Phase 7 M7-03…06, Phase 8 M8-03…08 (M8-08 is the ADR-009 search evaluation) Phase 9 M9-03…08 (your voice: push-to-talk, kill switch, wake word over 30 min, Tamil, barge-in, conversation mode) Phase 10 M10-03…06 (SC-09 by voice, screenshot questions, exclusions, viewer) Phase 11 M11-03…06 (FastAPI project, fix loop, commit/push, optional GitHub) and Phase 12 M12-03…05 (real product photos, convert/strip, honest video answer).
 
 ## Owner actions
 - Optional quick checks in `tests/manual/phase02.md` and `tests/manual/phase03.md`.
@@ -55,8 +56,8 @@ See `KNOWN_ISSUES.md` (KI-001…KI-037). KI-001 (estimates) and KI-003 (iGPU unk
 - Optional quick checks in `tests/manual/phase05.md` (M5-02…07).
 - Choose authorised folders: the first-run dialog appears at the next start (KI-021).
 - Decide on M6-03 (real UAC install of 7-Zip) before or after Phase 7.
-- Phase 12 may need model downloads (background removal, upscaler, experimental text-to-image; size, RAM and licence shown first). Optional now: add the Windows Tamil voice (Settings → Time & language → Language → Tamil → Speech).
-- Git: Phases 0–10 are on GitHub (`mohanraj-official/Jarvis`). Phase 11 is not committed yet.
+- Phase 13 needs FFmpeg (checked first; installing it needs your OK). Optional now: add the Windows Tamil voice (Settings → Time & language → Language → Tamil → Speech).
+- Git: Phases 0–11 are on GitHub (`mohanraj-official/Jarvis`). Phase 12 is not committed yet.
 
 ## Module status overview
 | Phase | Module | Status |
@@ -72,8 +73,8 @@ See `KNOWN_ISSUES.md` (KI-001…KI-037). KI-001 (estimates) and KI-003 (iGPU unk
 | 9 | Voice | **Implemented & tested** (real-microphone checks are the owner's, KI-032) |
 | 10 | Screen & vision | **Implemented & tested** (qwen3-vl:2b-instruct; OCR English only) |
 | 11 | Dev agent | **Implemented & tested** (qwen3:4b; GitHub tested against a mock server) |
-| 12 | Image | Planned (next; generation: Experimental; large models: Unavailable (hardware)) |
-| 13 | Audio & video | Planned (video/music generation: Unavailable (hardware)) |
+| 12 | Image | **Implemented & tested** (ISNet background removal; AI upscale deferred; local generation skipped by owner; ComfyUI optional) |
+| 13 | Audio & video | Planned (next; video/music generation: Unavailable (hardware)) |
 | 14 | Orchestration | Planned |
 | 15 | Task manager (completion) | Planned |
 | 16 | Security hardening | Planned |

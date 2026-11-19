@@ -31,7 +31,9 @@ from jarvis.data.repos.tasks import TaskRepository
 from jarvis.dev.github import GitHub
 from jarvis.dev.service import DevWorkspaceService
 from jarvis.integrations.browser import BrowserService, browsers_installed
+from jarvis.integrations.comfyui import ComfyUI
 from jarvis.integrations.ollama_runtime import OllamaRuntime
+from jarvis.media.bg_removal import BackgroundRemover
 from jarvis.memory.indexer import DocumentIndexer
 from jarvis.memory.service import MemoryService
 from jarvis.security.elevation.client import ElevationClient, is_elevated
@@ -41,6 +43,7 @@ from jarvis.tasks.manager import TaskManager
 from jarvis.tools.builtin import builtin_tools
 from jarvis.tools.builtin.cmd_templates import load_templates
 from jarvis.tools.builtin.dev import dev_tools
+from jarvis.tools.builtin.image import image_tools
 from jarvis.tools.builtin.memory import memory_tools
 from jarvis.tools.builtin.vision import vision_tools
 from jarvis.tools.builtin.web import web_tools
@@ -53,6 +56,7 @@ from jarvis.voice.assets import VoiceAssets, load_manifest
 from jarvis.voice.voice_service import VoiceService
 
 log = logging.getLogger(__name__)
+IMAGE_GROUPS = {"bg_removal": "Background removal (ISNet, 179 MB)"}
 
 
 @dataclass
@@ -76,6 +80,7 @@ class Services:
     voice: VoiceService
     vision: VisionService
     dev: DevWorkspaceService
+    image_assets: VoiceAssets
     migration: migrate.MigrationReport
     interrupted_tasks: list[str]
 
@@ -218,6 +223,24 @@ async def build_services(
     )  # fmt: skip
     for tool in dev_tools(dev):
         registry.register(tool)
+    image_manifest = await asyncio.to_thread(
+        load_manifest, paths.config / "image_assets.toml", IMAGE_GROUPS
+    )
+    image_assets = VoiceAssets(image_manifest, paths.models / "image", IMAGE_GROUPS)
+    remover = BackgroundRemover(paths.models / "image" / "bg" / "isnet-general-use.onnx")
+    for tool in image_tools(remover, ComfyUI(), security.guard):
+        registry.register(tool)
+    capabilities.set(
+        "image",
+        CapabilityStatus.AVAILABLE if remover.available else CapabilityStatus.EXPERIMENTAL,
+        "Convert, resize, rotate, crop, compress, strip metadata, enhance, classic 2× enlarge"
+        + (
+            ", remove backgrounds"
+            if remover.available
+            else "; background removal model not downloaded"
+        )
+        + ". Generating images only through a ComfyUI you run yourself.",
+    )
     capabilities.set(
         "dev_agent",
         CapabilityStatus.AVAILABLE,
@@ -272,6 +295,7 @@ async def build_services(
         voice=voice,
         vision=vision,
         dev=dev,
+        image_assets=image_assets,
         migration=report,
         interrupted_tasks=interrupted,
     )

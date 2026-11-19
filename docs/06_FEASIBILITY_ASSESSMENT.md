@@ -71,6 +71,17 @@ Measured on this laptop (CPU only, 4 threads):
 | qwen3-vl:2b (Ollama's default tag = thinking variant) | thinks silently even with `think: false`; 14 s per image for 200 tokens, empty answers with short limits → replaced by the instruct variant (ADR-033) |
 | Accuracy on fixtures | read "ModuleNotFoundError: No module named 'pandas'", the invoice total 586.00 INR and who it is billed to, and described a drawing correctly |
 
+### 0.5 Image tools (Phase 12, 2026-11-19)
+| Measurement | Result |
+|---|---|
+| Background removal, ISNet general-use (ONNX, 4 threads), 640×480 photo | 1.1 s per image (first one 2.5 s including model load) |
+| Mask quality on 10 synthetic product photos (exact reference masks) | IoU 0.989–0.999 (mean 0.995). Synthetic scenes are easier than real photos (owner check M12-03) |
+| SC-13: 10 photos as one batch (open → remove → save PNG) | all 10 done with progress and cancel; outputs `<name>-jarvis.png` next to the originals |
+| Classic operations (Pillow) | milliseconds per image |
+| Text-to-image | **not installed** (owner skipped the experiment: OpenVINO + LCM-Dreamshaper-v7 int8, 2.3 GB, 4–6 GB RAM, tens of seconds per image expected) |
+| GUI responsiveness after `gc.freeze()` at start-up (NFR-PERF-001) | real-model 1 100-token stream: 21 ms longest gap (before: occasional 103–174 ms spikes from about 70 ms generation-2 garbage collections) |
+| AI 2× upscaling | **deferred**: no official ONNX release of a Real-ESRGAN-class model (only community conversions); classic 2× enlarge provided instead |
+
 ## 1. Categories
 
 | Code | Meaning |
