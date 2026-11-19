@@ -144,11 +144,33 @@ always_grant = true
 [tools."media.*"]
 default = "ask"
 always_grant = true
+# -- Development (Phase 11) ---------------------------------------------------------------------
+# Reading code and proposing patches change nothing: allowed (paths are confined to registered
+# code workspaces). Applying, creating, running and git writes are asked.
 [tools."dev.*"]
 default = "ask"
+[tools."dev.overview"]
+default = "allow"
+[tools."dev.search_code"]
+default = "allow"
+[tools."dev.read_files"]
+default = "allow"
+[tools."dev.propose_patch"]
+default = "allow"
+[tools."dev.generate"]
+default = "allow"
+[tools."dev.run"]
+default = "ask"
+always_grant = true
 [tools."git.*"]
 default = "ask"
 always_grant = true
+[tools."git.status"]
+default = "allow"
+[tools."git.diff"]
+default = "allow"
+[tools."git.log"]
+default = "allow"
 [tools."git.push"]
 default = "ask"
 session_grant = false

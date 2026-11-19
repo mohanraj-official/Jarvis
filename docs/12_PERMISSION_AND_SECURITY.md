@@ -211,3 +211,30 @@ Tray item *Stop everything* and hotkey `Ctrl+Alt+Shift+J`: cancels all tasks, cl
   - They are refused when targeted, and blurred in screen captures before anything is saved or read. A live test shows a blurred PIN is not readable by OCR.
 - **Untrusted output:** OCR and vision-model text is untrusted (it shows whatever is on screen). Later calls in the turn are asked with no grants. The vision model's system prompt tells it to ignore instructions inside images.
 - **Retention:** captures never leave the laptop, are kept in `<temp>/captures` for 60 minutes (purged at start and after each capture), and are only kept longer when the user saves one. Capture ids are alphanumeric only, so a path cannot escape the folder.
+
+## 17. Implementation notes (Phase 11, 2026-11-19)
+- **Dev command templates** (`config/command_templates.toml`; no arbitrary commands):
+
+  | Template | Command | Notes |
+  |---|---|---|
+  | `pytest` | `python -m pytest -q [target]` | |
+  | `pytest_failed_first` | `python -m pytest -q --failed-first --maxfail=5 [target]` | |
+  | `ruff_check` | `ruff check --no-cache [target]` | |
+  | `ruff_format_check` | `ruff format --check --no-cache [target]` | |
+  | `python_script` | `python <script>` | script inside the project |
+  | `uv_venv`, `uv_sync` | `uv venv` / `uv sync` | network |
+  | `uv_add`, `uv_add_dev` | `uv add [--dev] <package>` | network; package names validated by an anchored pattern, so no options, paths or shell characters |
+
+  - "python" resolves to the project's `.venv`, or to `uv run python` for pyproject projects. The child environment drops `VIRTUAL_ENV`, JARVIS's own environment from PATH and the Microsoft Store Python stub.
+  - JARVIS's own installation can never be registered as a dev workspace or targeted by `dev.create_project`.
+- **Patches cannot leave the workspace:**
+  - absolute paths, drive letters, `..`, `.git/` and secret files (`.env`, keys, credential files — the PathGuard sensitive list) are refused at proposal time and again at apply time;
+  - files changed since the proposal are a conflict, and nothing is written;
+  - originals are backed up before writing.
+- **Secret files:** refused rather than read. The planned "per-file approval to read a secret file" is not built (LIM-43).
+- **Git:**
+  - no `--force`, reset, rebase, amend, clean or history rewriting exist in the code (static test);
+  - pull is fast-forward only; merge conflicts are reported, never resolved automatically;
+  - push shows the remote, URL and every outgoing commit, and is asked every time (EXTERNAL_COMMUNICATION).
+- **GitHub:** the personal access token goes from the password field straight to Windows Credential Manager (the field is cleared at once). It is checked with `/user`, only ever sent as the `Authorization` header to `api.github.com`, and never shown to the model or logged.
+- **Untrusted text:** file contents, command output and test output are untrusted. In the fix loop every patch is asked (no grants) because the model's input includes test output.

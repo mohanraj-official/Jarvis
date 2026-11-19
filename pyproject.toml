@@ -1,6 +1,6 @@
 [project]
 name = "jarvis"
-version = "0.10.0"
+version = "0.11.0"
 description = "JARVIS — local-first personal AI operating assistant for Windows"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -71,7 +71,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S", "PTH", "B011", "E501", "ASYNC220", "ASYNC240"]  # test data lines may be long
+"tests/**" = ["S", "PTH", "B011", "E501", "ASYNC220", "ASYNC221", "ASYNC240"]  # test data lines may be long
 "scripts/**" = ["S", "T20", "E501"]
 # Data tables (stylesheet template, SVG paths) read better unwrapped.
 "src/jarvis/ui/theme/qss.py" = ["E501"]
@@ -83,6 +83,10 @@ ignore = [
 "src/jarvis/tools/builtin/vision.py" = ["E501"]
 "src/jarvis/vision/service.py" = ["E501"]
 "src/jarvis/ui/vision_ui.py" = ["E501"]
+"src/jarvis/dev/*.py" = ["E501"]
+"src/jarvis/tools/builtin/dev.py" = ["E501"]
+"src/jarvis/ui/pages/code.py" = ["E501"]
+"src/jarvis/ui/components/diff_view.py" = ["E501"]
 "src/jarvis/tools/builtin/web.py" = ["E501"]
 
 [tool.pytest.ini_options]

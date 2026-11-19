@@ -47,8 +47,24 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         ["sys.info", "procs.list", "procs.kill"],
     ),
     "commands": (
-        r"\b(git|commit|repo(sitory)?|branch|python|pytest|tests?|version|winget|package)\b",
+        r"\b(python version|winget|package)\b",
         ["cmd.run_template"],
+    ),
+    # Software development (Phase 11): code workspaces, patches, tests, project templates.
+    "dev": (
+        r"\b(code|codebase|project|repo(sitory)?|function|class|module|bug|fix|failing|tests?|pytest|"
+        r"refactor|patch|diff|lint|ruff|readme|docstring|venv|uv|dependenc(y|ies)|fastapi|pyside6?|"
+        r"template|scaffold|traceback|exception)\b",
+        ["dev.overview", "dev.search_code", "dev.read_files", "dev.propose_patch", "dev.apply_patch",
+         "dev.run", "dev.fix_tests", "dev.create_project", "dev.generate"],
+    ),
+    "git": (
+        r"\b(git|commit|push|pull|branch|staged?|merge|checkout|github)\b",
+        ["git.status", "git.diff", "git.log", "git.add", "git.commit", "git.branch", "git.push", "git.pull"],
+    ),
+    "github": (
+        r"\b(github|pull request|\bPR\b|issue)\b",
+        ["github.create_repo", "github.create_issue", "github.create_pr"],
     ),
     # "type" alone matched "by file type" and added ~1 000 prompt tokens (measured): only
     # phrases about typing *into* something, clicking or buttons select window control.

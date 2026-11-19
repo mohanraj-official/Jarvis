@@ -217,3 +217,13 @@ Icon states: idle, working (badge), listening (red dot), paused, error. Menu: Op
 - **Screenshot menu** in both composers: Whole screen · Choose an area… · A window…. JARVIS's windows hide for 350 ms during the capture. The image is attached to the message and described when sent.
 - **Region selector:** dimmed full-screen overlay on the screen under the cursor; drag to choose; Esc cancels; reports physical pixels.
 - **Image viewer:** the capture with a "Show recognised text" toggle (OCR boxes), Copy text, Save as…, Ask JARVIS about it.
+
+## 16. Implementation notes (Phase 11, 2026-11-19)
+- **Code page** (Work group; a separate page rather than a Projects tab):
+  - code workspaces: Add project folder…, New project… (template, name, parent folder);
+  - an overview card with a git pill and git status;
+  - Run tests / Lint / Install dependencies (as cancellable tasks with Stop), with a live monospace console (ANSI stripped, Copy output);
+  - proposed and applied changes: Review… opens the diff viewer; Revert (confirmed);
+  - GitHub: a password field, Connect / Disconnect, and status.
+- **Diff viewer:** a file list with checkboxes (new/changed/deleted, +/−) and the unified diff coloured (added green, removed red, hunk headers blue); Apply selected files / Reject / Close. Applied patches are view-only.
+- **Notification:** a toast "JARVIS proposed a code change — review it on the Code page".

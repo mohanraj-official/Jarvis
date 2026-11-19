@@ -447,3 +447,83 @@ async def test_screen_request_is_asked_before_capturing(env, monkeypatch) -> Non
     assert env.requests and env.requests[0]["tool"] == "screen.what_is_here"
     assert captured == []  # denied: nothing was captured
     assert answer.metadata["actions"][0]["status"] == "denied"
+
+
+# -- Phase 11: coding through chat ---------------------------------------------------------------------
+async def _dev(env, tmp_path):
+    import sys
+
+    from jarvis.core.procs import ProcessSupervisor
+    from jarvis.dev.service import DevWorkspaceService
+    from jarvis.tools.builtin.cmd_templates import load_templates
+    from jarvis.tools.builtin.dev import dev_tools
+
+    templates, _err = load_templates(
+        Path(__file__).resolve().parents[2] / "config" / "command_templates.toml"
+    )
+    proj = env.root / "calc"
+    proj.mkdir()
+    (proj / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+    (proj / "test_calc.py").write_text("from calc import add\n\n\ndef test_add():\n    assert add(2, 3) == 5\n",
+                                      encoding="utf-8")  # fmt: skip
+    svc = DevWorkspaceService(env.sec, ProcessSupervisor(), env.bus, env.chat.store, None, templates,
+                              tmp_path / "data", tmp_path / "backups", own_roots=[Path(sys.prefix)])  # fmt: skip
+    svc._python = lambda root: [sys.executable]
+    for tool in dev_tools(svc):
+        env.registry.register(tool)
+    env.chat.capabilities.set("dev_agent", CapabilityStatus.AVAILABLE, "test")
+    await svc.register(str(proj), "calc")
+    return svc, proj
+
+
+async def test_sc11_fix_through_chat_read_propose_apply(env, tmp_path) -> None:
+    _svc, proj = await _dev(env, tmp_path)
+
+    def script(req, step):
+        names = {t["function"]["name"] for t in req.tools}
+        if step == 0:
+            assert {"dev.read_files", "dev.propose_patch", "dev.apply_patch"} <= names
+            return [call("dev.read_files", paths=["calc.py"])]
+        if step == 1:
+            assert "return a - b" in tool_msgs(req)[-1].content
+            return [call("dev.propose_patch", summary="Fix add",
+                         edits=[{"path": "calc.py", "find": "return a - b", "replace": "return a + b"}])]  # fmt: skip
+        if step == 2:
+            pid = json.loads(tool_msgs(req)[-1].content)["patch_id"]
+            return [call("dev.apply_patch", patch_id=pid)]
+        return "Fixed: add now adds."
+
+    env.script = script
+    env.answers = ["allow_once"]
+    _cid, answer = await ask(env, "Why is this test failing in my calc project? Fix the bug.")
+    assert "return a + b" in (proj / "calc.py").read_text()
+    assert [r["tool"] for r in env.requests] == ["dev.apply_patch"]  # read/propose never asked
+    assert "calc.py" in json.dumps(env.requests[0])  # the approval lists the file
+    assert [a["status"] for a in answer.metadata["actions"]] == ["ok", "ok", "ok"]
+
+
+async def test_dev_fix_tests_tool_asks_for_each_patch(env, tmp_path) -> None:
+    from jarvis.dev.service import FixEdit, FixPlan
+
+    svc, proj = await _dev(env, tmp_path)
+    svc.executor = env.chat.tools.executor
+
+    class Models:
+        async def structured(self, profile, messages, schema, **kw):
+            return FixPlan(explanation="subtraction", edits=[FixEdit(path="calc.py", find="return a - b",
+                                                                   replace="return a + b")])  # fmt: skip
+
+    svc.models = Models()
+
+    def script(req, step):
+        if step == 0:
+            return [call("dev.fix_tests", workspace="calc")]
+        return "Done."
+
+    env.script = script
+    env.answers = ["allow_once", "allow_once"]  # 1: run the fix loop, 2: apply its patch
+    _cid, answer = await ask(env, "Fix the failing tests in calc")
+    assert [r["tool"] for r in env.requests] == ["dev.fix_tests", "dev.apply_patch"]
+    assert "return a + b" in (proj / "calc.py").read_text()
+    out = answer.metadata["actions"][0]
+    assert out["tool"] == "dev.fix_tests" and out["status"] == "ok"

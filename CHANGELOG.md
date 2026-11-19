@@ -4,6 +4,27 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-19: Phase 11: Software development agent (v0.11.0)
+- **No new downloads or packages:** uses the installed qwen3:4b (your choice), Git and uv.
+- **Code page:**
+  - register project folders, or create one from a template (Python package, FastAPI service, static site, PySide6 app — each with passing tests);
+  - see an overview and git status;
+  - run tests, lint or dependency installs with a live console.
+- **Changes:**
+  - JARVIS proposes code changes as patches that you review in a diff viewer (per-file accept);
+  - originals are backed up, every applied change can be reverted, and nothing is written without your OK;
+  - patches never leave the project or touch `.git` or secret files.
+- **"Fix the failing tests":** runs the tests, reads the failures, proposes a fix, asks you, applies it and re-runs (up to 3 rounds). Live: the 4B model fixed a deliberate bug in 27 s.
+- **Git:**
+  - status, diff, log, add, commit, branch;
+  - push and pull are asked every time with the remote, URL and commits shown;
+  - never force-push or rewrite history; pull is fast-forward only.
+- **GitHub (optional):** create repositories, issues and pull requests with your own token, stored in Windows Credential Manager. Off until you add one.
+- **Project environments with uv** run in the project's own `.venv`; JARVIS's environment is never touched.
+- **Fixed during the phase:**
+  - the failed-first pytest template used an invalid option;
+  - the overview cache missed new files within the same folder tick.
+
 ### 2026-11-19: Phase 10: Screen understanding and vision (v0.10.0)
 - **New (owner-approved):**
   - packages: mss, Pillow, Windows OCR bindings (all MIT / MIT-CMU, < 8 MB);

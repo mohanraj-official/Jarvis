@@ -254,3 +254,23 @@ The core loop thread is now a daemon thread and aiosqlite's worker thread is mar
 
 **Decision:** the catalog offers `qwen3-vl:2b-instruct` (same size and licence). The owner approved swapping it in and the thinking variant was deleted.
 **Consequences:** direct answers; about 35–50 s per new image on this CPU.
+
+### ADR-034 Patches: find/replace edits or unified diffs, applied strictly (Phase 11, 2026-11-19)
+**Context:** Small models produce unified diffs with wrong line numbers and missing context.
+**Decision:**
+- `dev.propose_patch` also accepts find/replace edits (exact, unique text from `dev.read_files`), and JARVIS builds the diff itself.
+- Unified diffs are applied by locating each hunk's old lines by content. The stated line number only breaks ties, and ambiguity or missing context is a conflict: never fuzzy.
+- Hashes are checked at apply, validation is all-or-nothing, and originals are backed up for revert.
+
+**Consequences:**
+- The model's patches apply only when they match the file exactly.
+- The live model fixed a bug through edits on its first try.
+
+### ADR-035 Project commands run in the project's environment (Phase 11, 2026-11-19)
+**Decision:**
+- Dev commands are command templates.
+- "python" means the project's `.venv` (or `uv run` for pyproject projects).
+- The child environment excludes JARVIS's virtual environment and the Store Python stub.
+- JARVIS's installation can never be a dev workspace.
+
+**Consequences:** installing project dependencies never changes JARVIS. A live test checks that `uv sync` of a FastAPI project leaves JARVIS's site-packages untouched.

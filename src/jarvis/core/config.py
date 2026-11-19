@@ -204,6 +204,14 @@ class VisionSettings(_Section):
     vlm_timeout_s: int = Field(default=300, ge=30, le=1800)
 
 
+class DevSettings(_Section):
+    """Software development agent (Phase 11)."""
+
+    model_profile: Literal["fast", "balanced", "quality"] = "balanced"  # who writes code
+    max_fix_iterations: int = Field(default=3, ge=1, le=5)
+    max_read_lines: int = Field(default=400, ge=50, le=2000)
+
+
 class Settings(_Section):
     version: int = SETTINGS_VERSION
     general: GeneralSettings = Field(default_factory=GeneralSettings)
@@ -219,6 +227,7 @@ class Settings(_Section):
     memory: MemorySettings = Field(default_factory=MemorySettings)
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
     vision: VisionSettings = Field(default_factory=VisionSettings)
+    dev: DevSettings = Field(default_factory=DevSettings)
 
 
 Listener = Callable[[Settings, set[str]], None]

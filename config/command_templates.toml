@@ -63,3 +63,88 @@ timeout_s = 120
 [templates.winget_search.params.query]
 type = "text"
 pattern = "^[A-Za-z0-9][A-Za-z0-9 .+_-]{1,49}$"
+
+# -- Development (Phase 11). "python" runs the project's own .venv when it has one; JARVIS's
+# own environment is never changed (dev.run refuses to run inside the JARVIS installation).
+[templates.pytest_failed_first]
+title = "Run Python tests, failures first, stop at 5"
+exe = "python"
+args = ["-m", "pytest", "-q", "--failed-first", "--maxfail=5", "{target}"]
+cwd = "required"
+writes = true
+timeout_s = 900
+[templates.pytest_failed_first.params.target]
+type = "path"
+optional = true
+
+[templates.ruff_check]
+title = "Lint Python code (ruff check)"
+exe = "ruff"
+args = ["check", "--no-cache", "{target}"]
+cwd = "required"
+timeout_s = 120
+[templates.ruff_check.params.target]
+type = "path"
+optional = true
+
+[templates.ruff_format_check]
+title = "Check Python formatting (ruff format --check)"
+exe = "ruff"
+args = ["format", "--check", "--no-cache", "{target}"]
+cwd = "required"
+timeout_s = 120
+[templates.ruff_format_check.params.target]
+type = "path"
+optional = true
+
+[templates.python_script]
+title = "Run a Python script of the project"
+exe = "python"
+args = ["{script}"]
+cwd = "required"
+writes = true
+timeout_s = 600
+[templates.python_script.params.script]
+type = "path"
+
+[templates.uv_venv]
+title = "Create the project's Python environment (uv venv)"
+exe = "uv"
+args = ["venv", "--quiet"]
+cwd = "required"
+writes = true
+network = true
+timeout_s = 600
+
+[templates.uv_sync]
+title = "Install the project's dependencies (uv sync)"
+exe = "uv"
+args = ["sync"]
+cwd = "required"
+writes = true
+network = true
+timeout_s = 1200
+
+[templates.uv_add]
+title = "Add a dependency to the project (uv add)"
+exe = "uv"
+args = ["add", "{package}"]
+cwd = "required"
+writes = true
+network = true
+timeout_s = 1200
+[templates.uv_add.params.package]
+type = "text"
+pattern = '^[A-Za-z0-9][A-Za-z0-9._-]{0,80}(\[[A-Za-z0-9,._-]{1,80}\])?([<>=!~]=?[0-9][A-Za-z0-9.*+!-]{0,40})?$'
+
+[templates.uv_add_dev]
+title = "Add a development dependency (uv add --dev)"
+exe = "uv"
+args = ["add", "--dev", "{package}"]
+cwd = "required"
+writes = true
+network = true
+timeout_s = 1200
+[templates.uv_add_dev.params.package]
+type = "text"
+pattern = '^[A-Za-z0-9][A-Za-z0-9._-]{0,80}(\[[A-Za-z0-9,._-]{1,80}\])?([<>=!~]=?[0-9][A-Za-z0-9.*+!-]{0,40})?$'

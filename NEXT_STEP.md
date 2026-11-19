@@ -1,21 +1,23 @@
 # Next Step
 
-## Phase 11: Software development agent
-Prompt: [prompts/11_SOFTWARE_DEVELOPMENT_AGENT.md](prompts/11_SOFTWARE_DEVELOPMENT_AGENT.md)
+## Phase 12: Image tools
+Prompt: [prompts/12_IMAGE_GENERATION.md](prompts/12_IMAGE_GENERATION.md)
 
 ### Goal
-JARVIS as a coding companion inside folders you approve:
-- understand a codebase (overview, search, read);
-- propose changes as diffs you review before they are applied (with backups);
-- create projects from templates;
-- run tests, linters and scripts with streamed output, and a bounded debug loop;
-- Git, with push and pull confirmed every time;
-- optional GitHub access with your own token;
-- per-project Python environments with uv.
+Practical image tools as background tasks that can work on many files:
+- convert, resize, crop, rotate, compress;
+- strip metadata, enhance;
+- background removal and an optional 2× upscale.
+
+Also:
+- an **experimental**, clearly labelled small text-to-image model, benchmarked on this laptop;
+- an optional connector to a ComfyUI you install yourself.
+
+Image understanding stays in Vision (Phase 10).
 
 ### Prerequisites
-- [x] Phases 1–10 completed; `scripts\check.ps1` passes.
-- [ ] Owner go-ahead for any coding-model download (for example Qwen2.5 Coder 7B, 4.7 GB; size, RAM and licence shown first).
+- [x] Phases 1–11 completed; `scripts\check.ps1` passes.
+- [ ] Owner go-ahead for any model downloads (background removal, upscaler, text-to-image). Size, RAM and licence are shown first; text-to-image on this CPU is expected to be slow.
 
 ### How to start
 Say **START NEXT MODULE**.

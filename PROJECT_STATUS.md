@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Last updated | 2026-11-19 |
-| Current phase | **Phase 10: Screen understanding and vision. Completed** |
+| Current phase | **Phase 11: Software development agent. Completed** |
 | Current module | None in progress |
-| Next phase | Phase 11: Software development agent (see `NEXT_STEP.md`) |
-| Overall implementation status | MVP plus browser automation and personal memory: JARVIS chats, acts on the laptop through tools, searches and reads the web in its own Chrome window, remembers what you choose, and talks: push-to-talk or "Hey Jarvis", local speech recognition (English and Tamil) and spoken answers, and looks at the screen or images when asked (Windows OCR + a local vision model, every capture visible, password managers never captured). Every action is checked, approved where needed and audited; voice never approves anything. The coding agent is next |
+| Next phase | Phase 12: Image tools (see `NEXT_STEP.md`) |
+| Overall implementation status | MVP plus browser automation and personal memory: JARVIS chats, acts on the laptop through tools, searches and reads the web in its own Chrome window, remembers what you choose, and talks: push-to-talk or "Hey Jarvis", local speech recognition (English and Tamil) and spoken answers, and looks at the screen or images when asked (Windows OCR + a local vision model, every capture visible, password managers never captured). It also works on code projects you register: reviewed patches with backups, tests, templates and git (push asked every time). Every action is checked, approved where needed and audited; voice never approves anything. Image tools are next |
 
 ## Completed
 | Phase | Deliverable | Evidence |
@@ -22,6 +22,7 @@
 | 8 | Personal memory: memories (preference, instruction, fact, note, project) with view/edit/pin/forget; "remember …" saved directly, assistant suggestions need your yes; memory in the prompt with ids; one search over memories, chats and indexed documents (txt/md/code/PDF/Word, pausable background indexing of authorised folders); Projects page; export and delete-all; ADR-009 evaluation script | `tests/manual/phase08.md`, screenshots |
 | 9 | Voice: push-to-talk (`Ctrl+Alt+Space`) and mic button; faster-whisper in a worker process (base.en English, small for Tamil); Piper British voice + Windows voices (Tamil Valluvar once installed); optional "Hey Jarvis", conversation mode, barge-in; kill switch `Ctrl+Alt+M`/tray; mic open only while needed; transcripts go through the chat composer; Voice page and overlay | `tests/manual/phase09.md`, screenshots |
 | 10 | Screen & vision: capture (screen, window, area) with flash + pill on every capture; password managers / Windows Security / banking titles refused or blurred; Windows OCR (ms); qwen3-vl:2b-instruct for understanding (~40 s per new image); "what's on my screen?" tool (asked); Screenshot menu and image attachments in chat; viewer with OCR boxes | `tests/manual/phase10.md`, screenshots |
+| 11 | Software development: Code page (register folders, templates python_package / fastapi_service / static_site / pyside6_app with their own tests); overview, search, symbols; patches as reviewed diffs (per-file accept, backups, revert); tests/lint/uv through command templates in the project's own environment; fix-tests loop (≤ 3 rounds, each patch asked; live qwen3:4b fixed a bug in 27 s); git (push/pull asked every time, never forced); optional GitHub with a token in Credential Manager | `tests/manual/phase11.md`, screenshots |
 
 ## Installed models (owner-approved)
 | Profile | Model | Size | License | Measured |
@@ -30,8 +31,8 @@
 | Fast | qwen3:1.7b | 1.36 GB | Apache-2.0 | 20–26 tokens/s · first token 0.24–0.29 s · 1.9 GB RAM |
 
 ## Test status (last run 2026-11-19, `scripts\check.ps1`)
-- Unit 422 · architecture 902 · integration 181 · contract 134 · security 25 · UI 220 → **1 883 passed, 0 failed, 1 skipped** (the hotkey test: Windows was locked at that moment), including 27 live tests (real model, real desktop, real Chrome); they skip with a reason when something is missing or Windows is locked.
-- Wall-clock pass without coverage: real-model 1 100-token stream, longest GUI gap 45 ms (limit 100); GUI gap while 30 s of speech is transcribed 20 ms; memory search with 10 k memories + 100 k messages ≤ 186 ms (limit 300 ms).
+- Unit 455 · architecture 959 · integration 197 · contract 176 · security 25 · UI 226 → **2 038 passed, 0 failed, 0 skipped**, including 27 live tests (real model, real desktop, real Chrome); they skip with a reason when something is missing or Windows is locked.
+- Wall-clock pass without coverage: real-model 1 100-token stream, longest GUI gap 29 ms (limit 100); GUI gap while 30 s of speech is transcribed 14 ms; memory search with 10 k memories + 100 k messages ≤ 186 ms (limit 300 ms).
 - ruff check PASS · ruff format PASS · coverage 84 %.
 
 ## Chat performance (measured, qwen3:4b-instruct)
@@ -44,9 +45,9 @@ Nothing.
 None.
 
 ## Outstanding issues
-See `KNOWN_ISSUES.md` (KI-001…KI-035). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
+See `KNOWN_ISSUES.md` (KI-001…KI-037). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
 - The iGPU is 38 % slower than the CPU, so it stays off.
-- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) Phase 7 M7-03…06, Phase 8 M8-03…08 (M8-08 is the ADR-009 search evaluation) Phase 9 M9-03…08 (your voice: push-to-talk, kill switch, wake word over 30 min, Tamil, barge-in, conversation mode) and Phase 10 M10-03…06 (SC-09 by voice, screenshot questions, exclusions, viewer).
+- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) Phase 7 M7-03…06, Phase 8 M8-03…08 (M8-08 is the ADR-009 search evaluation) Phase 9 M9-03…08 (your voice: push-to-talk, kill switch, wake word over 30 min, Tamil, barge-in, conversation mode) Phase 10 M10-03…06 (SC-09 by voice, screenshot questions, exclusions, viewer) and Phase 11 M11-03…06 (FastAPI project, fix loop, commit/push, optional GitHub).
 
 ## Owner actions
 - Optional quick checks in `tests/manual/phase02.md` and `tests/manual/phase03.md`.
@@ -54,8 +55,8 @@ See `KNOWN_ISSUES.md` (KI-001…KI-035). KI-001 (estimates) and KI-003 (iGPU unk
 - Optional quick checks in `tests/manual/phase05.md` (M5-02…07).
 - Choose authorised folders: the first-run dialog appears at the next start (KI-021).
 - Decide on M6-03 (real UAC install of 7-Zip) before or after Phase 7.
-- Phase 11 may need a coding model download (size, RAM and licence shown first). Optional now: add the Windows Tamil voice (Settings → Time & language → Language → Tamil → Speech).
-- Git: Phases 0–9 are on GitHub (`mohanraj-official/Jarvis`). Phase 10 is not committed yet.
+- Phase 12 may need model downloads (background removal, upscaler, experimental text-to-image; size, RAM and licence shown first). Optional now: add the Windows Tamil voice (Settings → Time & language → Language → Tamil → Speech).
+- Git: Phases 0–10 are on GitHub (`mohanraj-official/Jarvis`). Phase 11 is not committed yet.
 
 ## Module status overview
 | Phase | Module | Status |
@@ -70,8 +71,8 @@ See `KNOWN_ISSUES.md` (KI-001…KI-035). KI-001 (estimates) and KI-003 (iGPU unk
 | 8 | Memory | **Implemented & tested** (FTS5 search; FR-MEM-008 semantic search behind the ADR-009 gate) |
 | 9 | Voice | **Implemented & tested** (real-microphone checks are the owner's, KI-032) |
 | 10 | Screen & vision | **Implemented & tested** (qwen3-vl:2b-instruct; OCR English only) |
-| 11 | Dev agent | Planned (next) |
-| 12 | Image | Planned (generation: Experimental; large models: Unavailable (hardware)) |
+| 11 | Dev agent | **Implemented & tested** (qwen3:4b; GitHub tested against a mock server) |
+| 12 | Image | Planned (next; generation: Experimental; large models: Unavailable (hardware)) |
 | 13 | Audio & video | Planned (video/music generation: Unavailable (hardware)) |
 | 14 | Orchestration | Planned |
 | 15 | Task manager (completion) | Planned |

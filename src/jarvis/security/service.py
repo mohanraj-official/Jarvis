@@ -140,7 +140,7 @@ class SecurityService:
         return await self.workspace_repo.all()
 
     async def add_workspace(
-        self, raw_path: str, access: str, label: str | None = None
+        self, raw_path: str, access: str, label: str | None = None, kind: str = "folder"
     ) -> Workspace:
         if access not in ("read", "read_write"):
             raise JarvisError.of(ErrorCode.VALIDATION, "Access must be read or read_write.")
@@ -163,7 +163,7 @@ class SecurityService:
         if os.path.normcase(str(path)) in existing:
             raise JarvisError.of(ErrorCode.CONFLICT, f"{path} is already authorised.")
         ws = await self.workspace_repo.add(
-            str(path), (label or path.name or str(path))[:80], access
+            str(path), (label or path.name or str(path))[:80], access, kind
         )
         self.guard.set_workspaces(await self.workspace_repo.all())
         await self.audit.append(

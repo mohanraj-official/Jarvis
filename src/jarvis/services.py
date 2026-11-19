@@ -28,6 +28,8 @@ from jarvis.data.repos.conversations import ConversationRepository
 from jarvis.data.repos.documents import DocumentRepository
 from jarvis.data.repos.models import ModelRepository
 from jarvis.data.repos.tasks import TaskRepository
+from jarvis.dev.github import GitHub
+from jarvis.dev.service import DevWorkspaceService
 from jarvis.integrations.browser import BrowserService, browsers_installed
 from jarvis.integrations.ollama_runtime import OllamaRuntime
 from jarvis.memory.indexer import DocumentIndexer
@@ -38,6 +40,7 @@ from jarvis.security.web_policy import WebPolicy
 from jarvis.tasks.manager import TaskManager
 from jarvis.tools.builtin import builtin_tools
 from jarvis.tools.builtin.cmd_templates import load_templates
+from jarvis.tools.builtin.dev import dev_tools
 from jarvis.tools.builtin.memory import memory_tools
 from jarvis.tools.builtin.vision import vision_tools
 from jarvis.tools.builtin.web import web_tools
@@ -72,6 +75,7 @@ class Services:
     memory: MemoryService
     voice: VoiceService
     vision: VisionService
+    dev: DevWorkspaceService
     migration: migrate.MigrationReport
     interrupted_tasks: list[str]
 
@@ -206,6 +210,20 @@ async def build_services(
     for tool in vision_tools(vision):
         registry.register(tool)
     chat.vision = vision
+    import sys as _sys
+
+    dev = DevWorkspaceService(
+        security, procs, bus, store, models, templates, paths.data, paths.backups,
+        own_roots=[paths.root, Path(_sys.prefix)], github=GitHub(security.secrets),
+    )  # fmt: skip
+    for tool in dev_tools(dev):
+        registry.register(tool)
+    capabilities.set(
+        "dev_agent",
+        CapabilityStatus.AVAILABLE,
+        "Code workspaces: read and search code, reviewed patches with backups, project "
+        "templates, tests and lint through approved commands, git (push asked every time).",
+    )
     have_browser = browsers_installed()
     capabilities.set(
         "browser",
@@ -225,6 +243,7 @@ async def build_services(
         security.loaded.error or f"{len(registry)} tools, all through the permission engine.",
     )
     chat.tools = ToolLoop(executor, registry, security)
+    dev.executor = executor
     capabilities.set(
         "system_agent",
         CapabilityStatus.EXPERIMENTAL if security.loaded.safe_mode else CapabilityStatus.AVAILABLE,
@@ -252,6 +271,7 @@ async def build_services(
         memory=memory,
         voice=voice,
         vision=vision,
+        dev=dev,
         migration=report,
         interrupted_tasks=interrupted,
     )

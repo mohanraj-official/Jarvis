@@ -217,8 +217,9 @@ class WorkspaceRepository:
             self._row(r) for r in await self.db.fetchall("SELECT * FROM workspaces ORDER BY label")
         ]
 
-    async def add(self, path: str, label: str, access: str) -> Workspace:
-        ws = Workspace(id=new_id(), path=path, label=label, access=access, created_at=utc_now())  # type: ignore[arg-type]
+    async def add(self, path: str, label: str, access: str, kind: str = "folder") -> Workspace:
+        ws = Workspace(id=new_id(), path=path, label=label, access=access, kind=kind,  # type: ignore[arg-type]
+                       created_at=utc_now())  # fmt: skip
         await self.db.execute(
             "INSERT INTO workspaces(id, path, label, access, kind, created_at)"
             " VALUES (?,?,?,?,?,?)",
@@ -230,6 +231,16 @@ class WorkspaceRepository:
         return (
             await self.db.execute("UPDATE workspaces SET access=? WHERE id=?", (access, ws_id)) > 0
         )
+
+    async def set_kind(self, ws_id: str, kind: str, label: str | None = None) -> bool:
+        if label:
+            return (
+                await self.db.execute(
+                    "UPDATE workspaces SET kind=?, label=? WHERE id=?", (kind, label, ws_id)
+                )
+                > 0
+            )
+        return await self.db.execute("UPDATE workspaces SET kind=? WHERE id=?", (kind, ws_id)) > 0
 
     async def remove(self, ws_id: str) -> bool:
         return await self.db.execute("DELETE FROM workspaces WHERE id=?", (ws_id,)) > 0

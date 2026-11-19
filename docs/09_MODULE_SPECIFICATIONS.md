@@ -374,6 +374,45 @@ class DevWorkspaceService:
 Tools: `dev.overview` L1 · `dev.read_files` L1 · `dev.search_code` L1 · `dev.propose_patch` L1 · `dev.apply_patch` L2 · `dev.create_project` L2 · `dev.run` L2 (template) · `git.status/diff/log` L1 · `git.add/commit/branch/checkout` L2 · `git.push/pull` L2 network+external · `github.*` L2 network+external (optional).
 **Covers:** FR-DEV-001…010.
 
+**As implemented (Phase 11):**
+- **`dev/service.py` `DevWorkspaceService`:**
+  - **Workspaces:** `workspaces` rows of kind `dev_project`, read-and-change. JARVIS's own installation and its virtual environment are refused.
+  - **Reading:** overview (cached; invalidated by folder mtimes and file names), literal/regex search, Python symbols (`ast`), and numbered file reads. `.git`, `.venv`, `node_modules`, build folders and secret files are skipped.
+  - **Patches** (`dev/patches.py`):
+    - input is either a unified diff or find/replace edits (better for small models), turned into diffs by JARVIS;
+    - hunks are located by content, never fuzzily;
+    - paths stay inside the workspace and never touch `.git` or secret files;
+    - SHA-256 is checked at apply, with all-or-nothing validation;
+    - originals are backed up to `<backups>/patches/<id>/`, files written atomically, and changes can be reverted;
+    - proposals are kept as JSON in `<data>/patches`.
+  - **Templates** (`dev/templates.py`): python_package, fastapi_service, static_site and pyside6_app, each with its own tests. They generate into a new folder only, then the project is registered and `git init` runs.
+  - **Runs:** command templates only (pytest, pytest_failed_first, ruff_check, ruff_format_check, python_script, uv_venv, uv_sync, uv_add, uv_add_dev).
+    - They run in the project's own `.venv` (or `uv run` for pyproject projects).
+    - The child PATH excludes JARVIS's environment and the Microsoft Store Python stub.
+    - Output streams (`dev.run.output`, batched every 200 ms), and pytest results are parsed into failures with file and line (`dev/pytest_parse.py`).
+  - **Debug loop** `fix_tests`, at most `dev.max_fix_iterations` (3) rounds:
+    1. run the tests;
+    2. read the failing tests and the modules they import;
+    3. ask the model for a JSON `FixPlan` of edits;
+    4. propose the patch;
+    5. apply only after approval (each patch is asked; test output is untrusted);
+    6. re-run.
+  - **Generate:** README or pytest file drafts, as new-file proposals.
+- **`dev/git_ops.py`:**
+  - status, diff, log, add, commit (identity checked), branch create/switch (names validated with `check-ref-format`), push and pull;
+  - push sends `refs/heads/b:refs/heads/b`, with `--set-upstream` for new branches, and never `--force`;
+  - pull is `--ff-only`, and refused with uncommitted changes;
+  - no reset, rebase, amend or clean anywhere (static test);
+  - git runs with no prompts and no pager.
+- **`dev/github.py`:** create repository, issue or PR through the REST API. The token is entered by the user on the Code page and stored in Windows Credential Manager; it is validated with `/user` before it is kept.
+- **Tools** (21):
+  - `dev.overview`, `dev.search_code`, `dev.read_files`, `dev.propose_patch`, `dev.generate` — allowed (they change nothing);
+  - `dev.apply_patch` (preview with per-file +/−), `dev.revert_patch`, `dev.create_project`, `dev.run`, `dev.fix_tests` — asked;
+  - `git.status`, `git.diff`, `git.log` — allowed;
+  - `git.add`, `git.commit` (preview: staged files), `git.branch` — asked, "Always allow" possible;
+  - `git.push` (preview: remote, URL and outgoing commits), `git.pull`, `github.*` — NETWORK + EXTERNAL_COMMUNICATION, asked every time.
+- **UI:** **Code** page (Work group). The plan had a Projects tab; a separate page keeps both simple. Diff viewer with per-file accept.
+
 ---
 
 ## M12 Image (`jarvis.media.image`) — Phase 12

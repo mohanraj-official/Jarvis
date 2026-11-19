@@ -169,16 +169,16 @@ Last updated: 2026-11-19 (Phase 3 complete).
 
 | ID | Requirement | Pri | Phase | Status | Evidence |
 |---|---|---|---|---|---|
-| FR-DEV-001 | Workspaces: register project directories; all dev tools confined to them | P0 | 11 | Planned | — |
-| FR-DEV-002 | Codebase overview: file tree, language stats, key files, symbol search (ripgrep-style in Python) | P0 | 11 | Planned | — |
-| FR-DEV-003 | Propose edits as unified diffs; apply only after approval; backup before apply | P0 | 11 | Planned | — |
-| FR-DEV-004 | Create projects from templates (Python package, FastAPI, static site, PySide6 app) | P1 | 11 | Planned | — |
-| FR-DEV-005 | Run approved commands (tests, linters, scripts) with timeout, output capture, cancellation | P0 | 11 | Planned | — |
-| FR-DEV-006 | Git: status, diff, log, branch, add, commit; push/pull require confirmation | P0 | 11 | Planned | — |
-| FR-DEV-007 | GitHub: create repo/PR/issue via REST with user PAT in Credential Manager (optional) | P2 | 11 | Planned | — |
-| FR-DEV-008 | Debug loop: run test → read failure → propose fix → re-run (max iterations) | P1 | 11 | Planned | — |
-| FR-DEV-009 | Generate docs/README/tests for selected files | P1 | 11 | Planned | — |
-| FR-DEV-010 | Python environments per project via uv (create venv, add deps) with approval | P1 | 11 | Planned | — |
+| FR-DEV-001 | Workspaces: register project directories; all dev tools confined to them | P0 | 11 | Implemented & tested | dev workspaces (kind dev_project, read-and-change), JARVIS's own install refused; `test_register_overview_search_read`, `test_confinement_and_own_installation` |
+| FR-DEV-002 | Codebase overview: file tree, language stats, key files, symbol search (ripgrep-style in Python) | P0 | 11 | Implemented & tested | overview (cached), search, Python symbols, numbered reads; `test_register_overview_search_read` |
+| FR-DEV-003 | Propose edits as unified diffs; apply only after approval; backup before apply | P0 | 11 | Implemented & tested | diff/edits → validated proposal → DiffView / approval → backup + atomic write → revert; `test_propose_apply_revert_and_conflicts`, unit patch tests, `test_sc11_fix_through_chat_read_propose_apply` |
+| FR-DEV-004 | Create projects from templates (Python package, FastAPI, static site, PySide6 app) | P1 | 11 | Implemented & tested | 4 templates, each with its own passing tests; `test_templates_generate_and_their_tests_pass`, `test_sc10_fastapi_project_with_uv_sync_and_tests` (real uv) |
+| FR-DEV-005 | Run approved commands (tests, linters, scripts) with timeout, output capture, cancellation | P0 | 11 | Implemented & tested | dev.run via command templates, streamed output, timeout/cancel, pytest parsing; `test_run_tests_with_template_and_parse` |
+| FR-DEV-006 | Git: status, diff, log, branch, add, commit; push/pull require confirmation | P0 | 11 | Implemented & tested | git status/diff/log/add/commit/branch/push/pull, push/pull asked every time with preview, never --force; `test_sc12_git_commit_and_push_to_local_remote`, `test_git_module_never_uses_unsafe_options` |
+| FR-DEV-007 | GitHub: create repo/PR/issue via REST with user PAT in Credential Manager (optional) | P2 | 11 | Implemented, not fully tested | GitHub REST (repo/issue/PR) with token in Credential Manager; tested against a mock server (`tests/unit/dev/test_github.py`); not run against real GitHub (needs your token) |
+| FR-DEV-008 | Debug loop: run test → read failure → propose fix → re-run (max iterations) | P1 | 11 | Implemented & tested | fix_tests loop (≤ 3 rounds, each patch asked); scripted `test_sc11_debug_loop_fixes_the_bug`, `test_dev_fix_tests_tool_asks_for_each_patch`; live qwen3:4b fixed the bug in 27 s (`test_live_model_fixes_the_bug`) |
+| FR-DEV-009 | Generate docs/README/tests for selected files | P1 | 11 | Implemented & tested | dev.generate README / pytest drafts as proposals; `test_generate_tests_and_readme_as_proposals` (scripted model) |
+| FR-DEV-010 | Python environments per project via uv (create venv, add deps) with approval | P1 | 11 | Implemented & tested | uv_venv/uv_sync/uv_add templates in the project's folder, JARVIS env excluded; `test_sc10_fastapi_project_with_uv_sync_and_tests` |
 
 ## IMG — Image (Phase 12)
 
