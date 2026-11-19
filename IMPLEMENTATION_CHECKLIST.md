@@ -72,7 +72,7 @@ Last updated: 2026-11-19 (Phase 3 complete).
 | FR-CHT-004 | Conversations persisted (create, rename, archive, delete, search by title/content) | P0 | 4 | Implemented & tested | `test_search_list_archive_delete_export`, `test_renamed_title_is_never_overwritten`, `test_interrupted_stream_marked_cancelled_on_start` (restart); conversation list UI |
 | FR-CHT-005 | Attachments: text/code/PDF/image files (size-limited) added to context via read-only tools | P1 | 4 | Implemented & tested (text, code, PDF); images Planned (Phase 10) | `test_read_text_attachment_and_limits`, `test_read_pdf_with_and_without_text`, `test_attachments_are_wrapped_as_untrusted_and_spoofing_neutralised`, `test_attachment_reaches_prompt_as_untrusted` |
 | FR-CHT-006 | Current model indicator and quick profile switch in the composer | P0 | 4 | Implemented & tested | `test_chat_enabled_when_engine_ready` (model label); `test_profile_switch_per_conversation` |
-| FR-CHT-007 | System prompt assembly from persona + user instructions (MEM) + context | P1 | 4 | Implemented & tested (persona + context); memory instructions Planned (Phase 8) | `test_persona_is_honest_and_stable_within_a_day`, `test_context_order_and_budget`, `test_summary_replaces_covered_history`, `test_long_conversation_gets_summarised` |
+| FR-CHT-007 | System prompt assembly from persona + user instructions (MEM) + context | P1 | 4 | Implemented & tested (persona + context); memory section Implemented (Phase 8) | `test_persona_is_honest_and_stable_within_a_day`, `test_context_order_and_budget`, `test_summary_replaces_covered_history`, `test_long_conversation_gets_summarised` |
 | FR-CHT-008 | Error messages for provider unavailable/timeouts with retry action | P0 | 4 | Implemented & tested | `test_error_answer_offers_models_page`, `test_provider_error_is_recorded_and_published`, `test_chat_unavailable_without_engine`; Regenerate acts as retry |
 | FR-CHT-009 | Export conversation as Markdown | P2 | 4 | Implemented & tested | `test_search_list_archive_delete_export` |
 
@@ -131,14 +131,14 @@ Last updated: 2026-11-19 (Phase 3 complete).
 
 | ID | Requirement | Pri | Phase | Status | Evidence |
 |---|---|---|---|---|---|
-| FR-MEM-001 | Memory items: preference, instruction, fact, note, project — CRUD | P0 | 8 | Planned | — |
-| FR-MEM-002 | FTS5 search over memories, messages and indexed documents | P0 | 8 | Planned | — |
-| FR-MEM-003 | Assistant-suggested memories require user acceptance (default) | P0 | 8 | Planned | — |
-| FR-MEM-004 | Relevant memory retrieval injected into prompts with source attribution | P0 | 8 | Planned | — |
-| FR-MEM-005 | Projects: name, root path, notes; acts as authorised workspace candidate | P0 | 8 | Planned | — |
-| FR-MEM-006 | Document indexing of chosen folders (txt, md, code, pdf, docx) incrementally, as background task | P1 | 8 | Planned | — |
-| FR-MEM-007 | Export all memory (JSON + Markdown) and delete-all with confirmation | P0 | 8 | Planned | — |
-| FR-MEM-008 | Optional semantic search with local embeddings (only if evaluation shows benefit) | P2 | 8 | Planned | — |
+| FR-MEM-001 | Memory items: preference, instruction, fact, note, project — CRUD | P0 | 8 | Implemented & tested | `MemoryService` CRUD + validation (title ≤ 120, content ≤ 8 KB); Memory page; `test_crud_validation_and_events`, `test_memory_page_lists_edits_and_accepts`, `test_memory_create_validation` |
+| FR-MEM-002 | FTS5 search over memories, messages and indexed documents | P0 | 8 | Implemented & tested | FTS5 over memories, messages, document chunks with sanitised queries; `test_unified_search_with_sources`, `test_fts_queries_*` |
+| FR-MEM-003 | Assistant-suggested memories require user acceptance (default) | P0 | 8 | Implemented & tested | `memory.suggest` → pending suggestion → Accept/Edit/Reject (chat card + Suggestions tab); `test_assistant_suggestion_needs_acceptance`, `test_suggestion_lifecycle`, `test_chat_memory_cards` |
+| FR-MEM-004 | Relevant memory retrieval injected into prompts with source attribution | P0 | 8 | Implemented & tested | memory section with `[id]` attribution, token budget, `PromptView.memory_ids`; `test_sc08_remember_view_use_edit_forget`, `test_relevant_for_prompt`, `test_prompt_section_attribution` |
+| FR-MEM-005 | Projects: name, root path, notes; acts as authorised workspace candidate | P0 | 8 | Implemented & tested | Projects page; folder offers read access via Permissions flow; linked chats; `test_projects`, `test_projects_page` |
+| FR-MEM-006 | Document indexing of chosen folders (txt, md, code, pdf, docx) incrementally, as background task | P1 | 8 | Implemented & tested | `DocumentIndexer` (txt/md/code/pdf/docx), sha256+mtime, pausable, checkpoint resume; `test_index_fixture_folder`, `test_change_detection`, `test_resume_after_interruption`, `test_encrypted_pdf_is_reported` |
+| FR-MEM-007 | Export all memory (JSON + Markdown) and delete-all with confirmation | P0 | 8 | Implemented & tested | JSON + Markdown export; delete-all with counts, FTS rebuild, VACUUM, WAL checkpoint; `test_export`, `test_delete_all_leaves_no_rows_or_text` |
+| FR-MEM-008 | Optional semantic search with local embeddings (only if evaluation shows benefit) | P2 | 8 | Not implemented (ADR-009 gate open) | `scripts/eval_memory_search.py`; awaiting ≥ 50 owner queries (ADR-009 result) |
 
 ## VOI — Voice (Phase 9)
 
@@ -252,7 +252,7 @@ Last updated: 2026-11-19 (Phase 3 complete).
 | NFR-PERF-007 | Chat first token (Balanced profile, warm model, < 500-token prompt) | ≤ 4 s | Implemented & tested | Balanced first token 0.41 s (short prompt) / 3.0 s (160-token prompt), target ≤ 4 s; through the chat service: warm 0.11 s (new chat) / 0.53 s (follow-up), cold 6.4–7.5 s (KI-014) — `test_chat_live.py` |
 | NFR-PERF-008 | Cancellation latency | Generation stops ≤ 1 s; tasks reach terminal state ≤ 3 s | Planned | — |
 | NFR-PERF-009 | Wake-word listening CPU | ≤ 5 % of one core | Planned | — |
-| NFR-PERF-010 | FTS search latency | ≤ 300 ms for 10 k memory items + 100 k message rows | Planned | — |
+| NFR-PERF-010 | FTS search latency | ≤ 300 ms for 10 k memory items + 100 k message rows | Implemented & tested | `test_search_latency_with_10k_memories_and_100k_messages`: worst 121–186 ms |
 | NFR-REL-001 | No data loss on crash | SQLite WAL mode; settings written atomically (temp file + replace) | Planned | — |
 | NFR-REL-002 | Interrupted tasks are detected | All `RUNNING` tasks become `INTERRUPTED` at next start | Implemented & tested | `test_interrupted_tasks_marked_at_startup` |
 | NFR-REL-003 | External dependency failures are contained | Ollama/FFmpeg/Playwright absence or crash shows a status and never crashes the app | Planned | — |
@@ -267,7 +267,7 @@ Last updated: 2026-11-19 (Phase 3 complete).
 | NFR-SEC-006 | Untrusted content isolation | Web/document/OCR text wrapped and labelled; cannot trigger tool execution without user-originated intent | Planned | — |
 | NFR-SEC-007 | Audit integrity | Hash-chained audit log; verification command | Implemented & tested | hash chain + `verify()` + *Verify integrity* button; tamper test at 1 000 entries |
 | NFR-PRV-001 | No telemetry | No analytics or crash-report uploads; outbound connections only to user-initiated targets and model downloads | Planned | — |
-| NFR-PRV-002 | Inspectable memory | Everything JARVIS remembers is viewable, editable, deletable and exportable | Planned | — |
+| NFR-PRV-002 | Inspectable memory | Everything JARVIS remembers is viewable, editable, deletable and exportable | Implemented & tested | Memory page view/edit/delete/export; delete-all; `test_delete_all_leaves_no_rows_or_text` |
 | NFR-PRV-003 | Audio privacy | Microphone audio not stored unless debug recording enabled; mic state always visible | Planned | — |
 | NFR-PRV-004 | Data locality | All data under the data root on local disk | Planned | — |
 | NFR-PRV-005 | Online integrations opt-in | Disabled by default; UI shows when any online provider is active | Implemented, not fully tested | No online provider exists; managed server runs with OLLAMA_NO_CLOUD=1 |

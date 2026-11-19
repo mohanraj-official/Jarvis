@@ -144,6 +144,15 @@ class BrowserSettings(_Section):
     action_timeout_s: float = Field(default=30.0, ge=5.0, le=120.0)
 
 
+class MemorySettings(_Section):
+    """Personal memory (Phase 8). Everything stays in the local database."""
+
+    enabled: bool = True  # use saved memories in chat answers
+    prompt_budget_tokens: int = Field(default=400, ge=0, le=2000)
+    suggest_from_chat: bool = True  # JARVIS may *suggest* memories; you accept or reject them
+    db_warning_gb: float = Field(default=1.0, gt=0)
+
+
 class Settings(_Section):
     version: int = SETTINGS_VERSION
     general: GeneralSettings = Field(default_factory=GeneralSettings)
@@ -156,6 +165,7 @@ class Settings(_Section):
     chat: ChatSettings = Field(default_factory=ChatSettings)
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     browser: BrowserSettings = Field(default_factory=BrowserSettings)
+    memory: MemorySettings = Field(default_factory=MemorySettings)
 
 
 Listener = Callable[[Settings, set[str]], None]

@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Last updated | 2026-11-19 |
-| Current phase | **Phase 7: Browser automation. Completed** |
+| Current phase | **Phase 8: Personal memory. Completed** |
 | Current module | None in progress |
-| Next phase | Phase 8: Personal memory (see `NEXT_STEP.md`) |
-| Overall implementation status | MVP plus browser automation: JARVIS chats, acts on the laptop through tools, and searches and reads the web in its own Chrome window. Every action is checked, approved where needed and audited. Memory, voice and vision are still planned |
+| Next phase | Phase 9: Voice assistant (see `NEXT_STEP.md`) |
+| Overall implementation status | MVP plus browser automation and personal memory: JARVIS chats, acts on the laptop through tools, searches and reads the web in its own Chrome window, and remembers what you choose (viewable, editable, deletable, searchable with your chats and indexed documents). Every action is checked, approved where needed and audited. Voice and vision are still planned |
 
 ## Completed
 | Phase | Deliverable | Evidence |
@@ -19,6 +19,7 @@
 | 5 | Security core: tool contracts and registry, the single ToolExecutor pipeline, policy file with checksum and safe mode, PathGuard, decision function, approvals with dialog, hash-chained audit log, secrets via Windows Credential Manager, limits; Permissions and Activity pages; 4 read-only tools; developer Run-tool panel (ADR-026) | `tests/manual/phase05.md`, screenshots |
 | 6 | Windows system agent: 31 tools (files incl. organise/undo, apps, processes, open, command templates, UI Automation, elevated helper via UAC), tool use in chat with router, action cards and inline approvals (ADR-027) | `tests/manual/phase06.md`, `docs/06` §0.2, screenshots |
 | 7 | Browser automation: the installed Chrome (Edge fallback, ADR-028) with its own profile; 10 web tools (search, open, read, links, tables, screenshot, click, fill, submit, download); web policy (view-only banks and payments, sensitive fields never filled, redirects checked); Automation page | `tests/manual/phase07.md`, screenshots |
+| 8 | Personal memory: memories (preference, instruction, fact, note, project) with view/edit/pin/forget; "remember …" saved directly, assistant suggestions need your yes; memory in the prompt with ids; one search over memories, chats and indexed documents (txt/md/code/PDF/Word, pausable background indexing of authorised folders); Projects page; export and delete-all; ADR-009 evaluation script | `tests/manual/phase08.md`, screenshots |
 
 ## Installed models (owner-approved)
 | Profile | Model | Size | License | Measured |
@@ -27,8 +28,8 @@
 | Fast | qwen3:1.7b | 1.36 GB | Apache-2.0 | 20–26 tokens/s · first token 0.24–0.29 s · 1.9 GB RAM |
 
 ## Test status (last run 2026-11-19, `scripts\check.ps1`)
-- Unit 335 · architecture 716 · integration 142 · contract 116 · security 25 · UI 189 → **1 523 passed, 0 failed, 0 skipped**, including 27 live tests (real model, real desktop, real Chrome); they skip with a reason when something is missing or Windows is locked.
-- Wall-clock pass without coverage: real-model 1 100-token stream, longest GUI gap 27 ms.
+- Unit 372 · architecture 794 · integration 158 · contract 126 · security 25 · UI 203 → **1 678 passed, 0 failed, 0 skipped**, including 27 live tests (real model, real desktop, real Chrome); they skip with a reason when something is missing or Windows is locked.
+- Wall-clock pass without coverage: real-model 1 100-token stream, longest GUI gap 32 ms; memory search with 10 k memories + 100 k messages ≤ 186 ms (limit 300 ms).
 - ruff check PASS · ruff format PASS · coverage 86 %.
 
 ## Chat performance (measured, qwen3:4b-instruct)
@@ -41,9 +42,9 @@ Nothing.
 None.
 
 ## Outstanding issues
-See `KNOWN_ISSUES.md` (KI-001…KI-029). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
+See `KNOWN_ISSUES.md` (KI-001…KI-031). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
 - The iGPU is 38 % slower than the CPU, so it stays off.
-- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) and Phase 7 M7-03…06 (optional).
+- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) Phase 7 M7-03…06 and Phase 8 M8-03…08 (optional; M8-08 is the ADR-009 search evaluation).
 
 ## Owner actions
 - Optional quick checks in `tests/manual/phase02.md` and `tests/manual/phase03.md`.
@@ -51,8 +52,8 @@ See `KNOWN_ISSUES.md` (KI-001…KI-029). KI-001 (estimates) and KI-003 (iGPU unk
 - Optional quick checks in `tests/manual/phase05.md` (M5-02…07).
 - Choose authorised folders: the first-run dialog appears at the next start (KI-021).
 - Decide on M6-03 (real UAC install of 7-Zip) before or after Phase 7.
-- Phase 8 may need a small embedding model download (size, RAM and licence shown first).
-- Git: Phases 0–6 are on GitHub (`mohanraj-official/Jarvis`). Phase 7 is not committed yet.
+- Phase 9 needs downloads (speech model, Piper and a voice, optional wake word). Sizes, RAM and licences are shown first; openWakeWord models are CC BY-NC-SA 4.0 and Piper is GPL-3.0.
+- Git: Phases 0–7 are on GitHub (`mohanraj-official/Jarvis`). Phase 8 is not committed yet.
 
 ## Module status overview
 | Phase | Module | Status |
@@ -64,8 +65,8 @@ See `KNOWN_ISSUES.md` (KI-001…KI-029). KI-001 (estimates) and KI-003 (iGPU unk
 | 5 | Permissions & tools | **Implemented & tested** (command templates, elevated helper and chat tool use: Phase 6; emergency stop: Phase 16) |
 | 6 | Windows system agent | **Implemented & tested** (real UAC run pending M6-03; FR-SYS-010 settings P2 not built) |
 | 7 | Browser automation | **Implemented & tested** (installed Chrome, Edge fallback; FR-WEB-007 saved workflows: Phase 14) |
-| 8 | Memory | Planned (next) |
-| 9 | Voice | Planned |
+| 8 | Memory | **Implemented & tested** (FTS5 search; FR-MEM-008 semantic search behind the ADR-009 gate) |
+| 9 | Voice | Planned (next) |
 | 10 | Screen & vision | Planned (vision model not downloaded yet) |
 | 11 | Dev agent | Planned |
 | 12 | Image | Planned (generation: Experimental; large models: Unavailable (hardware)) |

@@ -195,3 +195,26 @@ The core loop thread is now a daemon thread and aiosqlite's worker thread is mar
 - Chrome updates itself often; if an update ever breaks the connection, the Edge fallback keeps automation working and the reason is logged.
 - The JARVIS window starts logged out of every site, as it would have with Edge.
 
+### ADR-009 result (Phase 8, 2026-11-19)
+**Status:** gate open. Semantic search is **not implemented**.
+- **Harness:** `scripts/eval_memory_search.py`. It copies the real database to a temporary folder first, so the real one is never touched. It runs a JSON query set and reports recall@5. The threshold is 0.80, and a decision needs at least 50 real queries.
+- **Self-test (synthetic, not evidence):**
+  - With all-words matching only, recall@5 was 0.20, because natural questions contain words the memory does not.
+  - All-words-then-any-word matching was added. It is still keyword search, with no model.
+  - Recall@5 is now 0.85 (17 of 20). The 3 misses are true paraphrases (LIM-29).
+- **Next:** when the owner has used memory for a while, they write ≥ 50 real queries (with consent; the file stays local) and run the script.
+  - If recall@5 < 0.80, a local embedding model will be proposed, with size, RAM and licence shown first, plus `sqlite-vec` or brute-force cosine in the same database, with owner approval.
+  - Otherwise keyword search stays.
+
+### ADR-029 Explicit "remember …" is saved without the model (Phase 8, 2026-11-19)
+**Context:** asking a 4B model to call a save tool is slow and unreliable. It also adds an approval for something the user just asked for in plain words.
+**Decision:**
+- A deterministic parser (`memory/suggestions.py`) recognises explicit requests ("remember that …", "note that …", "don't forget …"; never questions).
+- It saves the item as user-originated with a heuristic kind, before the turn.
+- The answer confirms the save and shows a card with Edit and Forget.
+- Everything the *assistant* proposes goes through `memory.suggest` and needs the user's acceptance.
+
+**Consequences:**
+- SC-08 works without depending on the model.
+- A misclassified kind can be fixed with one click.
+- The parser is conservative: anything it does not recognise is not saved.

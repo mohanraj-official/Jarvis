@@ -25,16 +25,20 @@ from jarvis.core.procs import ProcessSupervisor
 from jarvis.data import migrate
 from jarvis.data.db import Database
 from jarvis.data.repos.conversations import ConversationRepository
+from jarvis.data.repos.documents import DocumentRepository
 from jarvis.data.repos.models import ModelRepository
 from jarvis.data.repos.tasks import TaskRepository
 from jarvis.integrations.browser import BrowserService, browsers_installed
 from jarvis.integrations.ollama_runtime import OllamaRuntime
+from jarvis.memory.indexer import DocumentIndexer
+from jarvis.memory.service import MemoryService
 from jarvis.security.elevation.client import ElevationClient, is_elevated
 from jarvis.security.service import SecurityService
 from jarvis.security.web_policy import WebPolicy
 from jarvis.tasks.manager import TaskManager
 from jarvis.tools.builtin import builtin_tools
 from jarvis.tools.builtin.cmd_templates import load_templates
+from jarvis.tools.builtin.memory import memory_tools
 from jarvis.tools.builtin.web import web_tools
 from jarvis.tools.executor import ToolExecutor
 from jarvis.tools.limits import Limits
@@ -61,6 +65,7 @@ class Services:
     executor: ToolExecutor
     elevation: ElevationClient
     browser: BrowserService
+    memory: MemoryService
     migration: migrate.MigrationReport
     interrupted_tasks: list[str]
 
@@ -168,6 +173,18 @@ async def build_services(
         browser, paths.data / "screenshots", Path.home() / "Downloads" / "JARVIS"
     ):
         registry.register(tool)
+    indexer = DocumentIndexer(DocumentRepository(db), tasks, bus, security.guard)
+    await indexer.start()
+    memory = MemoryService(db, bus, store, indexer)
+    for tool in memory_tools(memory):
+        registry.register(tool)
+    chat.memory = memory
+    capabilities.set(
+        "memory",
+        CapabilityStatus.AVAILABLE,
+        "Saved memories (yours to view, edit and delete on the Memory page), keyword search "
+        "over memories, chats and indexed documents.",
+    )
     have_browser = browsers_installed()
     capabilities.set(
         "browser",
@@ -211,6 +228,7 @@ async def build_services(
         executor=executor,
         elevation=elevation,
         browser=browser,
+        memory=memory,
         migration=report,
         interrupted_tasks=interrupted,
     )

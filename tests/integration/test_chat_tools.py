@@ -22,10 +22,14 @@ from jarvis.core.events import EventBus
 from jarvis.core.paths import AppPaths
 from jarvis.data.db import Database
 from jarvis.data.repos.conversations import ConversationRepository
+from jarvis.data.repos.documents import DocumentRepository
 from jarvis.data.repos.models import ModelRepository
+from jarvis.memory.indexer import DocumentIndexer
+from jarvis.memory.service import MemoryService
 from jarvis.security.service import SecurityService
 from jarvis.tasks.manager import TaskManager
 from jarvis.tools.builtin import builtin_tools
+from jarvis.tools.builtin.memory import memory_tools
 from jarvis.tools.executor import ToolExecutor
 from jarvis.tools.limits import Limits
 from jarvis.tools.registry import ToolRegistry
@@ -90,6 +94,12 @@ async def env(paths: AppPaths, db: Database, tmp_path: Path, monkeypatch):
     e.chat = ConversationService(ConversationRepository(db), models, e.tasks, e.bus, store, caps)
     e.chat.idle_delay_s = 60
     e.chat.tools = ToolLoop(executor, e.registry, e.sec)
+    indexer = DocumentIndexer(DocumentRepository(db), e.tasks, e.bus, e.sec.guard)
+    e.memory = MemoryService(db, e.bus, store, indexer)
+    for tool in memory_tools(e.memory):
+        e.registry.register(tool)
+    e.chat.memory = e.memory
+    caps.set("memory", CapabilityStatus.AVAILABLE, "test")
     caps.set("system_agent", CapabilityStatus.AVAILABLE, "test")
     await e.chat.start()
     await models.refresh()
@@ -284,3 +294,82 @@ def test_sources_footer_lists_consulted_pages_only_when_uncited() -> None:
     )
     assert ToolLoop.sources_footer(state, "See https://a.example/1") == ""
     assert ToolLoop.sources_footer(TurnState("q"), "No web used.") == ""
+
+
+# -- Phase 8: SC-08 personal memory through chat ------------------------------------------------
+async def test_sc08_remember_view_use_edit_forget(env) -> None:
+    def script(req, step):
+        assert not any(t["function"]["name"].startswith("memory.") for t in req.tools or [])
+        return "Got it, I'll remember that you prefer pandas."
+
+    env.script = script
+    _cid, answer = await ask(env, "Remember that I prefer pandas over polars")
+    saved = answer.metadata["memory"]["saved"]
+    assert [s["content"] for s in saved] == ["I prefer pandas over polars"]
+    item = await env.memory.get(saved[0]["id"])
+    assert item.kind == "preference" and item.source == "user"
+    assert "Just saved to JARVIS memory" in env.fake.requests[-1].messages[0].content
+    assert env.requests == []  # the user's own request: no approval
+
+    # A new conversation: "What do you remember about me?" puts it in the prompt with its id.
+    env.script = lambda req, step: "From memory: you prefer pandas over polars."
+    _cid2, answer2 = await ask(env, "What do you remember about me?")
+    system = env.fake.requests[-1].messages[0].content
+    assert f"[{item.id[:8]}] I prefer pandas over polars" in system
+    view = await env.chat.prompt_view(_cid2)
+    assert view is not None and view.memory_ids == [item.id]
+    assert "pandas" in answer2.content
+
+    # Edit and forget (Memory page / chat card actions).
+    await env.memory.update(item.id, {"content": "I prefer polars now"})
+    assert (await env.memory.get(item.id)).content == "I prefer polars now"
+    await env.memory.delete(item.id)
+    assert await env.memory.list() == []
+    env.script = lambda req, step: "Nothing saved."
+    await ask(env, "What do you remember about me?")
+    assert "pandas" not in env.fake.requests[-1].messages[0].content
+    assert "polars" not in env.fake.requests[-1].messages[0].content
+
+
+async def test_assistant_suggestion_needs_acceptance(env) -> None:
+    def script(req, step):
+        if step == 0:
+            assert "memory.suggest" in {t["function"]["name"] for t in req.tools}
+            return [call("memory.suggest", kind="fact", title="Works at Infosys",
+                         content="The user works at Infosys as a data analyst")]  # fmt: skip
+        return "Nice! Want me to remember that?"
+
+    env.script = script
+    _cid, answer = await ask(env, "I work at Infosys as a data analyst, any tips for SQL?")
+    cards = answer.metadata["memory"]["suggestions"]
+    assert cards[0]["content"] == "The user works at Infosys as a data analyst"
+    sids = [c["id"] for c in cards]
+    assert len(sids) == 1
+    assert await env.memory.list() == []  # nothing saved silently (FR-MEM-003)
+    s = await env.memory.get_suggestion(sids[0])
+    assert s.status == "pending" and s.conversation_id == _cid
+    assert env.requests == []  # suggesting asks nothing
+    item = await env.memory.accept(sids[0], {"title": "Job"})
+    assert item.title == "Job" and item.source == "assistant_accepted"
+    assert (await env.memory.get_suggestion(sids[0])).status == "accepted"
+
+
+async def test_model_forgetting_a_memory_is_asked_with_preview(env) -> None:
+    item = await env.memory.add(
+        {"kind": "fact", "title": "Old phone", "content": "The user has a Pixel 6"},
+        source="user",
+    )
+
+    def script(req, step):
+        if step == 0:
+            return [call("memory.delete", id=item.id[:8])]
+        return "Done."
+
+    env.script = script
+    env.answers = ["deny"]
+    await ask(env, "Forget that I have a Pixel 6")
+    assert env.requests and "Old phone" in json.dumps(env.requests[0])
+    assert (await env.memory.get(item.id)).title == "Old phone"  # denied: still there
+    env.answers = ["allow_once"]
+    await ask(env, "Forget that I have a Pixel 6")
+    assert await env.memory.list() == []

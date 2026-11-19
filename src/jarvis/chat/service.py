@@ -16,7 +16,7 @@ import logging
 import re
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 
@@ -36,6 +36,7 @@ from jarvis.contracts.chat import (
 from jarvis.contracts.errors import ErrorCode, ErrorInfo, JarvisError
 from jarvis.contracts.events import Event
 from jarvis.contracts.llm import ChatMessage
+from jarvis.contracts.memory import MemorySource
 from jarvis.contracts.tasks import TaskSpec
 from jarvis.core.capabilities import CapabilityRegistry, CapabilityStatus
 from jarvis.core.clock import utc_now
@@ -43,8 +44,12 @@ from jarvis.core.config import SettingsStore
 from jarvis.core.events import EventBus
 from jarvis.core.ids import new_trace_id
 from jarvis.data.repos.conversations import ConversationRepository
+from jarvis.memory.suggestions import classify, make_title, remember_request
 from jarvis.tasks.context import TaskContext
 from jarvis.tasks.manager import TaskManager
+
+if TYPE_CHECKING:
+    from jarvis.memory.service import MemoryService
 
 log = logging.getLogger(__name__)
 CHAT_PROFILES = ("fast", "balanced", "quality")
@@ -116,6 +121,9 @@ class ConversationService:
         self.store = store
         self.capabilities = capabilities
         self.tools: ToolLoop | None = None  # set by services once the tool engine is ready
+        self.memory: MemoryService | None = None  # set by services (Phase 8)
+        # conversation id -> memories saved by an explicit "remember …" (shown in the answer)
+        self._saved_now: dict[str, list[dict[str, Any]]] = {}
         self._active: dict[str, str] = {}  # conversation id -> chat.turn task id
         self._last_prompt: dict[str, PromptView] = {}
         self._prewarmed: dict[str, float] = {}  # conversation id -> monotonic time
@@ -250,7 +258,28 @@ class ConversationService:
         user = await self.repo.add_message(cid, "user", text, metadata=metadata)
         self.bus.publish("chat.message.created", user)
         self._last_activity[cid] = time.monotonic()
+        await self._remember_if_asked(cid, text)
         return await self._start_turn(conv, user)
+
+    async def _remember_if_asked(self, cid: str, text: str) -> None:
+        """An explicit "remember …" from the user is saved directly (user-originated, prompt 08
+        §8.2) and shown under the answer with Edit and Forget."""
+        if self.memory is None or not self.memory.settings.enabled:
+            return
+        what = remember_request(text)
+        if not what:
+            return
+        try:
+            item = await self.memory.add(
+                {"kind": classify(what), "title": make_title(what), "content": what[:8000]},
+                source=MemorySource.USER,
+            )
+        except JarvisError as exc:
+            log.warning("could not save memory: %s", exc.info.message)
+            return
+        self._saved_now.setdefault(cid, []).append(
+            {"id": item.id, "kind": item.kind.value, "title": item.title, "content": item.content}
+        )
 
     async def _read_attachments(self, paths: list[Path]) -> dict[str, Any]:
         if not paths:
@@ -308,6 +337,9 @@ class ConversationService:
             conv = await self.get(cid)
             try:
                 history = [m for m in await self.repo.messages(cid) if m.id != aid]
+                user_text = next((m.content for m in reversed(history) if m.role == "user"), "")
+                saved_now = self._saved_now.pop(cid, [])
+                memory_text, memory_ids = await self._memory_section(user_text, saved_now)
                 built = build_context(
                     history=history,
                     caps=self.capabilities,
@@ -315,9 +347,10 @@ class ConversationService:
                     num_ctx=self.models.settings.num_ctx,
                     summary=conv.summary,
                     summary_upto=conv.summary_upto,
+                    instructions=memory_text or None,
                 )
                 messages = list(built.messages)
-                user_text = next((m.content for m in reversed(history) if m.role == "user"), "")
+                suggested: list[str] = []
                 specs = []
                 profile = conv.profile  # type: ignore[assignment]
                 if (
@@ -326,6 +359,8 @@ class ConversationService:
                     and await self.models.supports_tools(profile)
                 ):
                     specs = self.tools.select(user_text)
+                    if saved_now:  # already saved: no memory tools, so no duplicate suggestion
+                        specs = [s for s in specs if not s.name.startswith("memory.")]
                 if specs:
                     messages.insert(1, await self.tools.system_note())
                 schemas = [tool_schema(s) for s in specs]
@@ -350,6 +385,7 @@ class ConversationService:
                         dropped_messages=len(built.dropped),
                         used_summary=built.used_summary,
                         tools=[s.name for s in specs] if schemas else [],
+                        memory_ids=memory_ids,
                     )
                     ctx.progress(None, f"Thinking with {model}")
                     step_parts: list[str] = []
@@ -385,6 +421,10 @@ class ConversationService:
                         ctx.progress(None, f"Using {tc.name}")
                         result = await self.tools.execute_call(tc, state, cid, ctx.task_id)
                         messages.append(ToolLoop.result_message(tc, result))
+                        if tc.name == "memory.suggest" and result.status == "ok":
+                            sid = (result.output or {}).get("suggestion_id")
+                            if sid:
+                                suggested.append(sid)
                     if state.steps >= MAX_STEPS or state.calls_left <= 0:
                         messages.append(ToolLoop.limit_message(state))
                         schemas = []  # the final step answers without tools
@@ -407,6 +447,11 @@ class ConversationService:
                 }
                 if state.actions:
                     meta["actions"] = state.actions
+                if saved_now or suggested:
+                    meta["memory"] = {
+                        "saved": saved_now,
+                        "suggestions": await self._suggestion_cards(suggested),
+                    }
                 await self.repo.finish_message(
                     aid, content=content, status="complete", model=model,
                     prompt_tokens=usage.prompt_tokens if usage else None,
@@ -479,6 +524,35 @@ class ConversationService:
 
         return run
 
+    async def _suggestion_cards(self, ids: list[str]) -> list[dict[str, Any]]:
+        out = []
+        for sid in ids:
+            with contextlib.suppress(JarvisError):
+                s = await self.memory.get_suggestion(sid)  # type: ignore[union-attr]
+                out.append({"id": s.id, "kind": s.kind.value, "title": s.title,
+                            "content": s.content})  # fmt: skip
+        return out
+
+    async def _memory_section(
+        self, user_text: str, saved_now: list[dict[str, Any]]
+    ) -> tuple[str, list[str]]:
+        if self.memory is None:
+            return "", []
+        try:
+            text, ids = await self.memory.prompt_text(user_text)
+        except Exception:
+            log.exception("memory lookup failed; answering without memory")
+            return "", []
+        if saved_now:
+            names = "; ".join(f"[{s['id'][:8]}] {s['content']}" for s in saved_now)
+            text += (
+                ("\n\n" if text else "")
+                + f"Just saved to JARVIS memory at the user's request: {names}. Confirm it in "
+                "one short sentence; the user can edit or forget it from the card under your "
+                "answer or on the Memory page."
+            )
+        return text, ids
+
     def _emit_delta(self, cid: str, aid: str, pending: list[str], parts: list[str]) -> None:
         self.bus.publish(
             "chat.token",
@@ -510,6 +584,7 @@ class ConversationService:
 
         async def run(_ctx: TaskContext) -> dict[str, Any]:
             conv = await self.get(cid) if cid else None
+            standing, _ids = await self._memory_section("", [])  # same prefix as the real turn
             built = build_context(
                 history=await self.repo.messages(cid) if cid else [],
                 caps=self.capabilities,
@@ -517,6 +592,7 @@ class ConversationService:
                 num_ctx=self.models.settings.num_ctx,
                 summary=conv.summary if conv else None,
                 summary_upto=conv.summary_upto if conv else None,
+                instructions=standing or None,
             )
             profile = conv.profile if conv else self.settings.default_profile
             req = await self.models.build_request(

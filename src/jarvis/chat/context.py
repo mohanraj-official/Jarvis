@@ -114,8 +114,8 @@ def build_context(
     """``history`` = non-superseded messages in order, ending with the new user message.
     Messages with errors or empty content are skipped."""
     system_text = persona(caps, now)
-    if instructions:
-        system_text += f"\n\nThe user's standing instructions:\n{instructions}"
+    if instructions:  # memory section (Phase 8): its own headings and memory ids
+        system_text += f"\n\n{instructions}"
     system = [ChatMessage(role="system", content=system_text)]
     usable = [
         m

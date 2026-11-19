@@ -23,6 +23,8 @@ def test_window_shows_only_implemented_pages(desktop, qtbot) -> None:
         "assistant",
         "tasks",
         "automation",
+        "memory",
+        "projects",
         "monitor",
         "models",
         "permissions",

@@ -184,3 +184,13 @@ Icon states: idle, working (badge), listening (red dot), paused, error. Menu: Op
   - It refreshes live (debounced) only while visible. A plain table widget is enough at this size; a model/view table can replace it if the history grows.
 - **First run:** "Which folders may JARVIS use?" appears 0.4 s after the main window first shows, once.
 - **Developer tools:** Settings → Advanced → toggle shows the *Run tool* panel (tool picker, JSON arguments pre-filled with an example, result as JSON).
+
+## 13. Implementation notes (Phase 8, 2026-11-19)
+- **Memory page** (`Ctrl+8`, Work group). A summary line shows the counts and database size, with a warning above `memory.db_warning_gb`. Actions: Add memory, Export…, Delete everything… (confirmation lists the counts). Tabs:
+  - **Memories:** kind filter, word filter, table, Edit…, Pin / unpin, Forget (confirmed).
+  - **Suggestions:** pending only; Remember, Edit and remember…, Reject. The tab title shows the count.
+  - **Documents:** indexed folders with status and counters; Add folder…, Index / resume, Pause, Re-index all, Remove; the files of the selected folder with status and reason.
+  - **Search:** one box over memories, chats and documents. Double-click opens the chat, selects the memory, or opens the document's folder in Explorer (the file itself is never opened or run).
+- **Projects page** (`Ctrl+9`): list and detail (folder, notes, chats); New / Edit / Delete; "Add the open chat"; choosing a folder offers read access (Permissions flow).
+- **Chat:** memory cards under the answer. Remembered items offer Edit… / Forget; suggestions offer Remember / Edit… / No thanks. Reopened chats show each card's current state (Saved, Forgotten, Not remembered, No longer saved).
+- **Empty state:** explains that JARVIS remembers only what you tell it or accept, and that everything stays local.

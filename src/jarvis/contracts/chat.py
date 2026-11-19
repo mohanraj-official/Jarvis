@@ -76,6 +76,7 @@ class PromptView(BaseModel):
     """Exactly what was sent to the model for the last turn (FR-CHT-007 transparency)."""
 
     tools: list[str] = []  # tools offered in this turn (empty = plain chat)
+    memory_ids: list[str] = []  # memories placed in the prompt (FR-MEM-004 attribution)
 
     conversation_id: str
     model: str | None

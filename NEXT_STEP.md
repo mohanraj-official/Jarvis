@@ -1,21 +1,24 @@
 # Next Step
 
-## Phase 8: Personal memory
-Prompt: [prompts/08_PERSONAL_MEMORY.md](prompts/08_PERSONAL_MEMORY.md)
+## Phase 9: Voice assistant
+Prompt: [prompts/09_VOICE_ASSISTANT.md](prompts/09_VOICE_ASSISTANT.md)
 
 ### Goal
-JARVIS remembers what you choose to have it remember:
-- a local memory store with search (text plus a small local embedding model);
-- explicit "remember this" / "forget that", with suggestions that you approve (never silent);
-- your preferences used in chat;
-- projects and documents indexed from authorised folders;
-- everything viewable, editable and deletable on a Memory page.
+Talk to JARVIS under your control:
+- choose the microphone and speaker;
+- push-to-talk (`Ctrl+Alt+Space`) and automatic end of speech;
+- local speech recognition (faster-whisper) in a separate worker process;
+- local speech output (Piper, with Windows SAPI as fallback);
+- interrupting JARVIS while it speaks;
+- optional "Hey Jarvis" wake word;
+- a microphone kill switch and an always-visible microphone state.
 
 Nothing leaves the laptop.
 
 ### Prerequisites
-- [x] Phases 1–7 completed; `scripts\check.ps1` passes.
-- [ ] Owner go-ahead, including any embedding-model download (size, RAM and licence shown first, per the master prompt).
+- [x] Phases 1–8 completed; `scripts\check.ps1` passes.
+- [ ] Windows microphone privacy setting allows desktop apps (checked at the start of the phase).
+- [ ] Owner go-ahead for the downloads (speech model, Piper and a voice, optional wake-word model). Sizes, RAM and licences are shown first; note that the openWakeWord pretrained models are CC BY-NC-SA 4.0 and Piper is GPL-3.0.
 
 ### How to start
 Say **START NEXT MODULE**.

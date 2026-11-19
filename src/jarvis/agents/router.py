@@ -62,6 +62,17 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         r"\b(fill( in| out)?|form|submit|sign ?up|register|log ?in|download|on (the|this) (page|site|website))\b",
         ["web.open", "web.read", "web.click", "web.fill", "web.submit", "web.download"],
     ),
+    # Memory: talking about memory, or the user sharing a lasting fact about themselves (so
+    # JARVIS can *suggest* remembering it; nothing is saved without the user's yes).
+    "memory": (
+        # "memory" alone is RAM ("how much memory is free?"): only "your/in/from/to memory"
+        r"\b(remember|memories|forget|forgot|recall|what do you know about me|"
+        r"(your|in|from|to) memory)\b|"
+        r"\b(i prefer|i'?d rather|i (really )?(like|love|hate|dislike)|i always|i never|my name is|"
+        r"call me|i work (at|as|on|for)|i'?m (a|an) |i am (a|an) |i live in|"
+        r"my (wife|husband|partner|son|daughter|birthday|favou?rite))\b",
+        ["memory.search", "memory.suggest", "memory.update", "memory.delete"],
+    ),
     "install": (
         r"\b(install|uninstall|setup|service|spooler)\b",
         ["cmd.run_template", "elevated.winget_install", "elevated.winget_uninstall", "elevated.service_control"],

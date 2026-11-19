@@ -251,6 +251,48 @@ class DocumentIndexer: async def index_folder(self, path: Path) -> TaskHandle
 Tools: `memory.search` L1 · `memory.add` L2 · `memory.update` L2 · `memory.delete` L2 destructive.
 **Covers:** FR-MEM-001…008.
 
+**As implemented (Phase 8):**
+- **`memory/service.py` `MemoryService`:**
+  - memories: add, get (full or 8-character id), update, delete, list;
+  - suggestions: suggest, accept (optionally edited), reject;
+  - projects;
+  - unified `search` (memories, chats, documents; all-words first, then any-word);
+  - `relevant_for_prompt` / `prompt_text`;
+  - `stats`, `export`, `delete_all`.
+- **Prompt (FR-MEM-004):** the memory section goes after the persona (so the persona's cached prefix is kept):
+  - "User instructions and preferences" holds every instruction and preference, plus pinned items, always;
+  - "Things you remember about the user" holds facts, notes and project memories that match the question (FTS, any word), or recent ones for "what do you remember about me?";
+  - each line carries `[8-char id]`; the budget is `memory.prompt_budget_tokens` (400);
+  - `PromptView.memory_ids` lists what was used.
+- **"Remember …" in chat** (`memory/suggestions.py`): an explicit request is saved directly (user-originated) before the turn, with its kind classified (instruction / preference / fact). The answer shows a card with Edit and Forget. Questions ("Do you remember …?") are never saved.
+- **Suggestions (FR-MEM-003):**
+  - the model calls `memory.suggest`, which creates a pending suggestion only;
+  - the answer shows a card with Remember / Edit… / No thanks;
+  - the Memory page has a Suggestions tab;
+  - the router offers memory tools when the user talks about memory or shares a lasting fact about themselves.
+- **Tools:**
+  - `memory.search` L1 (untrusted output: it may include chat and document text);
+  - `memory.suggest` L1 (saves nothing);
+  - `memory.add` / `memory.update` L2, asked;
+  - `memory.delete` L2 destructive, asked, with a preview.
+- **`memory/indexer.py` `DocumentIndexer`:**
+  - folders must be inside an authorised location (PathGuard);
+  - sensitive files, VCS/build folders and links are skipped;
+  - files are visited in sorted order, with a checkpoint (last finished path) every 25 files;
+  - change detection uses size + mtime, then SHA-256;
+  - one pausable background task per folder (`memory.index`, io class, priority 20);
+  - a run interrupted by a restart is marked *paused* and resumes from its checkpoint.
+- **`memory/extractors.py`:**
+  - formats: text, Markdown and code; PDF (pypdf, 500 pages); Word (python-docx, paragraphs and tables);
+  - skipped: files over 20 MB, binaries, and scanned PDFs (no text layer);
+  - encrypted or damaged files are reported as failed;
+  - chunks of about 1,200 characters with 150 overlap, preferring paragraph, line or sentence breaks.
+- **UI:**
+  - Memory page (`Ctrl+8`): Memories · Suggestions · Documents · Search, plus Add memory, Export…, Delete everything…;
+  - Projects page (`Ctrl+9`): name, folder (offers read access through the Permissions flow), notes, linked chats;
+  - memory cards under answers.
+- **FR-MEM-008:** not implemented; the ADR-009 gate is open (`scripts/eval_memory_search.py`, ADR-009 result).
+
 ---
 
 ## M09 Voice (`jarvis.voice`) — Phase 9

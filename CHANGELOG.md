@@ -4,6 +4,30 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-19: Phase 8: Personal memory (v0.8.0)
+- **New dependency:** python-docx 1.2.0 (MIT) with lxml 6.1.3 (BSD), to read Word files. No model download: by ADR-009, search is keyword-based (SQLite FTS5) until a test with your real queries shows it isn't enough.
+- **Memory:**
+  - kinds: preferences, instructions, facts, notes and project memories;
+  - view, add, edit, pin and forget them on the new Memory page (`Ctrl+8`);
+  - say "Remember that …" in chat to save directly, with Edit and Forget on the card;
+  - JARVIS can only *suggest* memories, and you accept or reject each one.
+- **In chat:** your instructions and preferences are always used; other memories when they match the question. Each is marked with its id, and the prompt viewer shows which were used.
+- **Search:** one search over memories, past chats and indexed documents.
+- **Documents:**
+  - index folders you have authorised (txt, Markdown, code, PDF, Word) in the background, with pause and resume;
+  - only changed files are re-read;
+  - secret files such as `.env` are skipped.
+- **Projects page** (`Ctrl+9`): name, folder (offers read access), notes and linked chats.
+- **Export** (JSON + Markdown) and **Delete everything**: a hard delete that leaves no text in the database file.
+- **ADR-009 evaluation script:** `scripts/eval_memory_search.py`.
+- **Fixed during the phase:** the search box needed every word to match, so questions found nothing. It now also tries any meaningful word (self-test recall@5 0.20 → 0.85).
+- **Tests:**
+  - unit: sanitiser, chunker, classifier, budget, export;
+  - integration: CRUD, suggestions, prompt, indexing of real PDF/Word/text fixtures, change detection, resume after interruption, delete-all byte scan;
+  - search latency with 10 k memories and 100 k messages (≤ 300 ms);
+  - scripted SC-08;
+  - UI tests for the Memory and Projects pages and the chat cards.
+
 ### 2026-11-19: Phase 7: Browser automation (v0.7.0)
 - **New dependency:** playwright 1.65.2 (Apache-2.0, plus greenlet MIT/PSF). No browser download: it uses the installed **Chrome** (Edge as fallback; ADR-028, the owner's choice).
 - **JARVIS browser:** its own profile, visible window, closed after 10 idle minutes; every navigation and redirect checked against the web policy; element ids for page controls.

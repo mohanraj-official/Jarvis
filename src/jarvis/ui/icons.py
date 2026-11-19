@@ -34,6 +34,7 @@ _PATHS: dict[str, str] = {
     "pause": '<path d="M9 6v12M15 6v12"/>',
     "play": '<path d="M8 5l11 7-11 7z"/>',
     "folder": '<path d="M3 6h6l2 2h10v11H3z"/>',
+    "bookmark": '<path d="M6 3h12v18l-6-4-6 4z"/>',
     "keyboard": (
         '<rect x="3" y="6" width="18" height="12" rx="2"/>'
         '<path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>'

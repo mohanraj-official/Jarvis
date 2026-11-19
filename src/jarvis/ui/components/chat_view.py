@@ -33,6 +33,7 @@ from jarvis.ui.components.basic import Button, Label
 from jarvis.ui.components.composer import Composer
 from jarvis.ui.components.feedback import Banner, Spinner, StatusPill
 from jarvis.ui.components.markdown_view import MarkdownView
+from jarvis.ui.components.memory_item import MemoryCard
 from jarvis.ui.context import UiContext
 from jarvis.ui.theme import tokens as t
 
@@ -52,6 +53,8 @@ class MessageWidget(QFrame):
     undo_requested = Signal(str)  # undo id
     edit_clicked = Signal(str)
     open_models = Signal()
+    memory_action = Signal(object, str)  # MemoryCard, action
+    memory_cards_added = Signal(list)  # [MemoryCard]
 
     def __init__(self, record: MessageRecord, *, compact: bool = False) -> None:
         super().__init__()
@@ -129,6 +132,10 @@ class MessageWidget(QFrame):
         lay.addWidget(self.body)
         self.error_box = QVBoxLayout()
         lay.addLayout(self.error_box)
+        self.memory_box = QVBoxLayout()
+        self.memory_box.setSpacing(t.SPACE_1)
+        lay.addLayout(self.memory_box)
+        self.memory_cards: dict[str, MemoryCard] = {}
         foot = QHBoxLayout()
         foot.setSpacing(t.SPACE_1)
         self.copy_btn = Button("Copy", "ghost", on_click=self._copy)
@@ -189,6 +196,21 @@ class MessageWidget(QFrame):
         if self._dirty:
             self._render()
 
+    def _memory_cards(self, mem: dict[str, Any]) -> None:
+        """Cards for what this answer remembered or suggested (Phase 8)."""
+        added = []
+        for suggestion, key in ((False, "saved"), (True, "suggestions")):
+            for item in mem.get(key, []):
+                if not isinstance(item, dict) or item.get("id") in self.memory_cards:
+                    continue
+                card = MemoryCard(item, suggestion=suggestion,
+                                  on_action=lambda c, a: self.memory_action.emit(c, a))  # fmt: skip
+                self.memory_cards[item["id"]] = card
+                self.memory_box.addWidget(card)
+                added.append(card)
+        if added:
+            self.memory_cards_added.emit(added)
+
     def update_record(self, record: MessageRecord) -> None:
         self.record = record
         if record.role == "user":
@@ -220,6 +242,8 @@ class MessageWidget(QFrame):
             self.pill.show()
         else:
             self.pill.hide()
+        if not streaming:
+            self._memory_cards(md.get("memory") or {})
         self.copy_btn.setVisible(not streaming and bool(record.content))
         while self.code_btns.count():
             item = self.code_btns.takeAt(0)
@@ -414,6 +438,8 @@ class ConversationView(QWidget):
         w.undo_requested.connect(self._undo)
         w.edit_clicked.connect(self._edit)
         w.open_models.connect(lambda: self.ctx.signals.navigate.emit("models"))
+        w.memory_action.connect(self._memory_action)
+        w.memory_cards_added.connect(self._check_memory_cards)
         self.widgets[record.id] = w
         self.order.append(record.id)
         self.list_layout.addWidget(w)
@@ -500,6 +526,75 @@ class ConversationView(QWidget):
         elif topic == "approval.requested" and self.shows_inline(p.get("conversation_id")):
             req = ApprovalRequest.model_validate(p)
             w.action_card(req.call_id, req.title, req.tool).show_approval(req)
+
+    # -- memory cards (Phase 8) ----------------------------------------------------------------
+    def _check_memory_cards(self, cards: list) -> None:
+        """Show what already happened to each card (e.g. accepted earlier, forgotten since)."""
+        mem = getattr(self.ctx.services, "memory", None)
+        if mem is None:
+            return
+
+        async def states() -> list[str]:
+            out = []
+            for card in cards:
+                try:
+                    if card.suggestion:
+                        s = await mem.get_suggestion(card.item["id"])
+                        out.append(s.status)
+                        if s.memory_id:
+                            card.item = {**card.item, "memory_id": s.memory_id}
+                    else:
+                        await mem.get(card.item["id"])
+                        out.append("saved")
+                except Exception:
+                    out.append("missing" if not card.suggestion else "rejected")
+            return out
+
+        def show(result: list[str]) -> None:
+            for card, state in zip(cards, result, strict=False):
+                card.set_state(state)
+
+        self.ctx.bridge.call(states(), show)
+
+    def _memory_action(self, card, action: str) -> None:
+        from jarvis.ui.components.memory_item import MemoryDialog
+
+        mem = self.ctx.services.memory
+        item = card.item
+        failed = lambda e: self.ctx.toast("Memory not changed", e.message, "warning")  # noqa: E731
+        if action == "accept":
+            self.ctx.bridge.call(mem.accept(item["id"]), lambda m: self._accepted(card, m), failed)
+        elif action == "reject":
+            self.ctx.bridge.call(mem.reject(item["id"]), lambda _r: card.set_state("rejected"),
+                                 failed)  # fmt: skip
+        elif action == "forget":
+            mid = item.get("memory_id", item["id"])
+            self.ctx.bridge.call(mem.delete(mid), lambda _r: card.set_state("forgotten"), failed)
+        elif action == "edit":
+            dlg = MemoryDialog(
+                "Edit before remembering" if card.suggestion else "Edit memory",
+                initial=item, confirm_text="Remember" if card.suggestion else "Save", parent=self,
+            )  # fmt: skip
+            if not dlg.exec():
+                return
+            values = dlg.values()
+            if card.suggestion:
+                self.ctx.bridge.call(mem.accept(item["id"], values),
+                                     lambda m: self._accepted(card, m), failed)  # fmt: skip
+            else:
+                mid = item.get("memory_id", item["id"])
+
+                def saved(m) -> None:
+                    card.item = {**card.item, **m.model_dump(mode="json"), "memory_id": m.id}
+                    card.refresh()
+
+                self.ctx.bridge.call(mem.update(mid, values), saved, failed)
+
+    def _accepted(self, card, m) -> None:
+        card.item = {**card.item, "content": m.content, "kind": m.kind.value, "memory_id": m.id}
+        card.refresh()
+        card.set_state("accepted")
+        self.ctx.toast("Remembered", m.title, "success")
 
     def _answer_approval(self, approval_id: str, decision: str) -> None:
         self.ctx.bridge.call(self.ctx.services.security.answer(approval_id, decision))

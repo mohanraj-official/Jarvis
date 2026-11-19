@@ -59,3 +59,29 @@ def test_plain_chat_gets_no_tools(text: str) -> None:
 
 def test_only_available_tools_are_offered() -> None:
     assert route("open notepad", {"apps.launch"}) == (["apps"], ["apps.launch"])
+
+
+MEMORY_TOOLS = {"memory.search", "memory.suggest", "memory.update", "memory.delete"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "What do you remember about me?",
+        "Forget that I have a Pixel 6",
+        "I prefer pandas over polars, can you show an example?",
+        "My name is Mohan and I work at Infosys",
+        "What's in your memory?",
+    ],
+)
+def test_memory_requests_get_memory_tools(text: str) -> None:
+    _groups, names = route(text, AVAILABLE | MEMORY_TOOLS)
+    assert set(names) >= MEMORY_TOOLS, names
+
+
+@pytest.mark.parametrize(
+    "text", ["How much memory is my laptop using?", "What is a memory leak?", "Tell me a joke"]
+)
+def test_ram_and_chat_do_not_get_memory_tools(text: str) -> None:
+    _groups, names = route(text, AVAILABLE | MEMORY_TOOLS)
+    assert not MEMORY_TOOLS & set(names), names

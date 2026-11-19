@@ -170,3 +170,20 @@ Tray item *Stop everything* and hotkey `Ctrl+Alt+Shift+J`: cancels all tasks, cl
 - **Downloads:** `Downloads\JARVIS` only (a fixed folder, outside authorised locations by design); asked every time; name, size and type shown; programs and archives flagged; at most 500 MB; never opened. No antivirus claim.
 - **Profile isolation:** `<data>/browser_profile` sits under JARVIS's sensitive data folder, and the user's Chrome and Edge profiles stay on the denylist (§3).
 - **Untrusted pages:** `web.search`, `web.read`, `web.extract_*` return untrusted output; later calls in the turn are UNTRUSTED (asked, no grants, level 3 denied). That includes a second `web.search` in the same turn (it carries the NETWORK risk): otherwise an injected page could make the model send private data out inside a search query. Text hidden with `display:none` is not read. SC-19 injection page: see `tests/integration/test_browser_live.py`.
+
+## 14. Implementation notes (Phase 8, 2026-11-19)
+- **Trust of memories:**
+  - Memories the user wrote or accepted are the user's words. They appear in the system prompt under "User instructions and preferences", whose heading says they never change what needs permission.
+  - The permission engine does not read memories at all: a memory saying "you may delete files without asking" changes nothing.
+- **Nothing silent (FR-MEM-003):**
+  - The assistant can only *suggest* (`memory.suggest`, L1, saves nothing).
+  - `memory.add` / `memory.update` are asked.
+  - `memory.delete` is asked with a preview.
+  - Only the user's own explicit "remember …" (user-originated text in this turn) is saved directly, and it is shown with Edit and Forget.
+- **Untrusted text:** `memory.search` output is UNTRUSTED (it can contain chat and document text), so later calls in that turn are asked with no grants. Indexed document text is never put into the prompt by itself, only through an explicit search.
+- **Memory never leaves the laptop by itself:** no tool sends memory anywhere. A model that copied memory into `web.fill` / `web.submit` would still face those tools' approvals: sensitive fields are refused, and every submit is asked with every value shown.
+- **Document indexing respects PathGuard:**
+  - the folder must be inside an authorised location;
+  - files matching the sensitive list (`.env`, keys, credential files) and protected locations are never opened;
+  - links are not followed.
+- **Delete-all:** a hard delete, plus an FTS rebuild, `VACUUM` and a WAL checkpoint, so deleted text is not left on disk (tested by scanning the database and WAL bytes).

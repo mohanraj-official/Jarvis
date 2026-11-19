@@ -131,6 +131,8 @@ default = "ask"
 always_grant = true
 [tools."memory.search"]
 default = "allow"
+[tools."memory.suggest"]   # saves nothing: the user accepts or rejects each suggestion
+default = "allow"
 [tools."memory.*"]
 default = "ask"
 always_grant = true

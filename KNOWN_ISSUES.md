@@ -33,3 +33,5 @@ Runtime bugs, unresolved risks and open questions. Structural constraints live i
 | KI-027 | Limitation | Low | Web search quality depends on Bing's result pages for automated browsers (LIM-26); DuckDuckGo currently shows a bot check. | Accepted | Switch `browser.search_engine` if one works better for you |
 | KI-028 | Not built | Low | FR-WEB-007 has per-step verification but no saved, replayable multi-step workflows yet (planned with orchestration, Phase 14). | Planned | None |
 | KI-029 | Limitation | Info | Chrome started by Playwright is not inside JARVIS's Job Object; if JARVIS is killed hard, the JARVIS browser window may stay open until closed. | Accepted | Close it like any window |
+| KI-030 | Not built | Low | FR-MEM-008 semantic search waits for the ADR-009 evaluation on ≥ 50 of your real queries; keyword search misses pure paraphrases (LIM-29). | Planned | Use a word the memory contains; pin important memories |
+| KI-031 | Limitation | Low | Scanned PDFs and images are not indexed (no OCR until Phase 10). | Accepted | None |
