@@ -173,3 +173,4 @@ class ToolCallSummary(BaseModel):
     undo_id: str | None = None
     inputs: list[str] = []  # image tools: source files (thumbnails / before-after)
     outputs: list[str] = []  # files the call created
+    meta: list[str] = []  # one line per output (media: duration, size, codec)

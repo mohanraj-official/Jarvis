@@ -30,4 +30,4 @@ def test_audit_writes_environment_json(child_env: dict[str, str]) -> None:
     assert data["cpu"]["threads"] >= 1
     assert data["memory"]["total_gb"] > 1
     assert data["python"]["version"].startswith("3.13")
-    assert set(data["externals"]) == {"git", "ollama", "ffmpeg"}
+    assert set(data["externals"]) == {"git", "ollama", "ffmpeg", "ffprobe"}

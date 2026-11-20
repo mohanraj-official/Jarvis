@@ -62,6 +62,17 @@ def capability_text(caps: CapabilityRegistry) -> str:
     text += (", and " + ", ".join(can) + ".") if can else "."
     if cannot:
         text += " You cannot yet " + ", ".join(cannot) + "."
+    unavailable = CapabilityStatus.UNAVAILABLE_HARDWARE
+    hw = [
+        c
+        for c in ("video_generation", "music_generation")
+        if (cap := caps.get(c)) is not None and cap.status is unavailable
+    ]
+    if hw:
+        text += (
+            " Generating new video or music is not possible on this computer (it needs a large "
+            "dedicated GPU); say so plainly and never pretend to make it."
+        )
     return text
 
 

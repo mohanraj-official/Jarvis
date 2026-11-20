@@ -468,6 +468,34 @@ class VoiceService:
                 self.sm.to(S.IDLE)
             self._update_mic()
 
+    async def synthesize(self, text: str) -> tuple[int, bytes, list[str]]:
+        """Speech for ``text`` as one mono 16-bit buffer, for saving to a file (tts.to_file);
+        nothing is played. Returns (sample rate, pcm, notes)."""
+        sentences = split_sentences(speakable(text))
+        if not sentences:
+            raise JarvisError.of(ErrorCode.VALIDATION, "There is no text to speak.")
+        parts: list[tuple[int, bytes]] = []
+        notes: list[str] = []
+        for tamil, group in _groups(sentences):
+            engine = self._engine_for(tamil)
+            if engine is None:
+                notes.append(
+                    "No Tamil voice is installed in Windows, so the Tamil part was left out."
+                )
+                continue
+            await engine.speak(group, lambda r, pcm: parts.append((r, pcm)))
+        if not parts:
+            raise JarvisError.of(ErrorCode.UNAVAILABLE, "No voice could read this text.")
+        rate = parts[0][0]
+        out = []
+        for r, pcm in parts:
+            a = np.frombuffer(pcm, dtype=np.int16)
+            if r != rate and len(a):
+                x = np.linspace(0, len(a) - 1, int(len(a) * rate / r))
+                a = np.interp(x, np.arange(len(a)), a.astype(np.float32)).astype(np.int16)
+            out.append(a)
+        return rate, np.concatenate(out).tobytes(), notes
+
     def _engine_for(self, tamil: bool):
         s = self.settings
         rate = s.speech_rate

@@ -162,6 +162,11 @@ class STTClient:
                     if not line:
                         raise ConnectionError("worker exited")
                     return decode_reply(line)
+                except asyncio.CancelledError:
+                    # the worker is still busy with this request; its late reply would be read
+                    # as the answer to the next one, so stop it (not counted as a crash)
+                    await asyncio.shield(self.stop())
+                    raise
                 except (TimeoutError, ConnectionError, OSError) as exc:
                     log.warning("speech worker failed: %s", type(exc).__name__)
                     await self.stop()
@@ -192,7 +197,14 @@ class STTClient:
         return float(reply.get("load_s", 0.0))
 
     async def transcribe(
-        self, pcm16: bytes, model_dir: Path, language: str | None = None, sample_rate: int = 16000
+        self,
+        pcm16: bytes,
+        model_dir: Path,
+        language: str | None = None,
+        sample_rate: int = 16000,
+        *,
+        timestamps: bool = False,
+        vad: bool = False,
     ) -> Transcript:
         if sample_rate != 16000:
             raise JarvisError.of(ErrorCode.VALIDATION, "Speech recognition needs 16 kHz audio.")
@@ -203,6 +215,8 @@ class STTClient:
                 model_dir=str(model_dir),
                 language=language,
                 threads=self.threads,
+                timestamps=timestamps,
+                vad=vad,
             ),
             self.timeout_s,
         )

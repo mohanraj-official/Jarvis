@@ -85,3 +85,32 @@ def test_memory_requests_get_memory_tools(text: str) -> None:
 def test_ram_and_chat_do_not_get_memory_tools(text: str) -> None:
     _groups, names = route(text, AVAILABLE | MEMORY_TOOLS)
     assert not MEMORY_TOOLS & set(names), names
+
+
+MEDIA_TOOLS = {"media.probe", "media.convert", "media.trim", "media.extract_audio", "media.thumbnail",
+               "media.concat", "media.compress", "audio.normalize", "media.transcribe", "media.subtitles",
+               "media.summarize", "tts.to_file"}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("text", "must"),
+    [
+        ("Make English subtitles for lecture.mp4", {"media.subtitles"}),
+        ("Transcribe the meeting recording in Downloads", {"media.transcribe", "fs.search"}),
+        ("Convert this video to MP3", {"media.convert", "media.extract_audio"}),
+        ("Cut the clip from 1:20 to 2:05", {"media.trim"}),
+        ("Compress the video so it fits WhatsApp", {"media.compress", "media.convert"}),
+        ("The podcast is too quiet, normalise it", {"audio.normalize"}),
+        ("Summarise this lecture video", {"media.summarize"}),
+        ("Save this text as speech, text to speech mp3", {"tts.to_file"}),
+    ],
+)
+def test_media_requests_get_media_tools(text: str, must: set[str]) -> None:
+    _groups, names = route(text, AVAILABLE | MEDIA_TOOLS)
+    assert must <= set(names), names
+    assert len(names) <= 16
+
+
+def test_plain_chat_still_gets_no_media_tools() -> None:
+    for text in ("What is a CPU?", "Summarise the French revolution", "Tell me a joke"):
+        assert not MEDIA_TOOLS & set(route(text, AVAILABLE | MEDIA_TOOLS)[1])

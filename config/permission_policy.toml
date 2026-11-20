@@ -144,6 +144,15 @@ always_grant = true
 [tools."media.*"]
 default = "ask"
 always_grant = true
+# -- Audio and video (Phase 13): results are always new files; reading details changes nothing.
+[tools."media.probe"]
+default = "allow"
+[tools."audio.*"]
+default = "ask"
+always_grant = true
+[tools."tts.*"]
+default = "ask"
+always_grant = true
 # -- Development (Phase 11) ---------------------------------------------------------------------
 # Reading code and proposing patches change nothing: allowed (paths are confined to registered
 # code workspaces). Applying, creating, running and git writes are asked.

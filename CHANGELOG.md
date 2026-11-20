@@ -4,6 +4,28 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-19: Phase 13: Audio and video (v0.13.0)
+- **New (owner-approved):** FFmpeg 9.0.2 essentials build via winget (GPL-3.0, about 115 MB). No new Python packages or models: the Phase 9 speech models, the Piper voice and the chat model are reused.
+- **Ask in chat to work on audio and video files:**
+  - read details (duration, resolution, codecs);
+  - convert with presets (MP4 1080p/720p/480p, H.265, WhatsApp, WebM, GIF, MP3, M4A, Opus, OGG, FLAC, WAV);
+  - cut a clip (exact by default, or fast);
+  - extract the sound; save a frame as a picture;
+  - join files; compress (quality level or a target size in MB);
+  - even out loudness (EBU R128).
+- **Speech:**
+  - transcribe recordings with timestamps (English or Tamil), resuming where it stopped if interrupted;
+  - SRT/WebVTT subtitles (≤ 2 lines of 42 characters), optionally burned into a copy of the video;
+  - Markdown summaries of recordings with key points, timestamps and action items;
+  - save text as speech to MP3 or WAV.
+- **Measured:** transcription 16.5× real time (English model) and 4.3× (multilingual); subtitles for an 18.6 s clip with 3.3 % word errors; cancel stops FFmpeg in 0.05 s.
+- **Results** are new files next to the originals (`name-jarvis.ext`, `name.srt`, `name-transcript.txt`, `name-summary.md`); originals are never changed. Chat cards show progress with time left, file details, and a transcript viewer (click a line to copy).
+- **Safety:** the model chooses presets and times, never FFmpeg arguments; file names can never act as options or network addresses.
+- **Honest limits:** generating video or music is explained as not possible on this hardware.
+- **Fixed:**
+  - a cancelled speech-recognition request could leave a late reply that the next request would read (the worker is now stopped);
+  - tool requests that matched several groups could lose a whole group to the 16-tool limit.
+
 ### 2026-11-19: Phase 12: Image tools (v0.12.0)
 - **New (owner-approved):** the ISNet background-removal model (179 MB, Apache-2.0, checksum pinned). No new Python packages.
 - **Ask in chat to work on one photo or up to 500:**

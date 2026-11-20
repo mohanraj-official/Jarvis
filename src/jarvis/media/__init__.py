@@ -1,1 +1,2 @@
-"""Media (Phase 12+): image tools; audio and video arrive in Phase 13."""
+"""Media: image tools (Phase 12); audio and video through FFmpeg, file transcription, subtitles,
+summaries and speech files (Phase 13)."""

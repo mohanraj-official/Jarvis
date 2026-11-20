@@ -46,6 +46,19 @@ def test_persona_is_honest_and_stable_within_a_day() -> None:
     assert "the web with the JARVIS browser" in persona(caps, NOW).split("cannot yet")[0]
 
 
+def test_persona_says_video_and_music_generation_are_impossible() -> None:
+    """FR-MED-008: generating video or music is not just "not yet": the hardware cannot."""
+    caps = CapabilityRegistry()
+    caps.set("media", CapabilityStatus.AVAILABLE, "FFmpeg")
+    p = persona(caps, NOW)
+    assert "process audio or video" in p.split("cannot yet")[0]
+    assert "Generating new video or music is not possible on this computer" in p
+    assert "never pretend" in p
+    caps.set("video_generation", CapabilityStatus.AVAILABLE, "hypothetical big GPU")
+    caps.set("music_generation", CapabilityStatus.AVAILABLE, "hypothetical big GPU")
+    assert "Generating new video" not in persona(caps, NOW)
+
+
 def test_context_order_and_budget() -> None:
     history = [
         msg(i, "user" if i % 2 == 0 else "assistant", f"turn {i} " + "word " * 150)

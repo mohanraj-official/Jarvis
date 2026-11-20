@@ -71,6 +71,17 @@ Measured on this laptop (CPU only, 4 threads):
 | qwen3-vl:2b (Ollama's default tag = thinking variant) | thinks silently even with `think: false`; 14 s per image for 200 tokens, empty answers with short limits → replaced by the instruct variant (ADR-033) |
 | Accuracy on fixtures | read "ModuleNotFoundError: No module named 'pandas'", the invoice total 586.00 INR and who it is billed to, and described a drawing correctly |
 
+### 0.6 Audio and video (Phase 13, 2026-11-19)
+| Measurement | Result |
+|---|---|
+| File transcription, base.en int8 (74 s of speech, incl. worker start + model load) | 4.5 s → **16.5× real time** |
+| File transcription, small int8, language auto-detected | 17.1 s → **4.3× real time** |
+| Subtitles for an 18.6 s spoken video incl. burn-in (SC-14) | 3.0 s; 8 captions, all ≤ 2 × 42 characters; WER 3.3 % |
+| Cancel a running FFmpeg conversion (SC-16) | 0.05 s (limit 3 s); process tree gone, partial file deleted |
+| Convert a 6 s 640×360 clip (MP4/H.264, MP3, FLAC, WAV) | 0.1–0.3 s each; VP9 WebM 0.8 s |
+| Summary of an 18 s memo (qwen3:4b-instruct) | about 31 s including transcription |
+| Piper speech to file | 18.6 s of speech synthesised and encoded to MP3 in about 3 s |
+
 ### 0.5 Image tools (Phase 12, 2026-11-19)
 | Measurement | Result |
 |---|---|
@@ -169,7 +180,7 @@ Measured on this laptop (CPU only, 4 threads):
 
 | Feature | Cat. | Approach |
 |---|---|---|
-| Transcription of files | **A** | faster-whisper, background task (≈ 0.3–1× real time with `small` int8, estimate) |
+| Transcription of files | **A** | faster-whisper in a worker process, 30 s windows cut at pauses, checkpointed. **Measured:** 16.5× real time (base.en), 4.3× (small) — §0.6 |
 | Summarisation of audio | **A** | Transcribe → LLM summarise |
 | Conversion, trimming, normalising | **A** | FFmpeg |
 | Speech synthesis to file | **A** | Piper |

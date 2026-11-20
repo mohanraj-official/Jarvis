@@ -42,6 +42,21 @@ def _env_path(*parts: str) -> str:
     return str(Path(*parts))
 
 
+def _winget_package(*parts: str) -> str:
+    """A pattern inside winget's portable-package folder (versioned folder names)."""
+    return _env_path(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Packages", *parts)
+
+
+def _glob(pattern: str) -> list[str]:
+    """Matches of a pattern with wildcards in any folder level, newest version name first."""
+    parts = Path(pattern).parts
+    i = next((n for n, part in enumerate(parts) if "*" in part), len(parts))
+    base = Path(*parts[:i])
+    if i == len(parts) or not base.is_dir():
+        return []
+    return sorted((str(m) for m in base.glob(str(Path(*parts[i:])))), reverse=True)
+
+
 SPECS: dict[str, ExternalSpec] = {
     "git": ExternalSpec(
         "git",
@@ -66,6 +81,20 @@ SPECS: dict[str, ExternalSpec] = {
             _env_path(
                 os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Links", "ffmpeg.exe"
             ),
+            # winget's portable install (aliases are not always created as links)
+            _winget_package("Gyan.FFmpeg*", "ffmpeg-*", "bin", "ffmpeg.exe"),
+        ),
+    ),
+    "ffprobe": ExternalSpec(
+        "ffprobe",
+        "ffprobe",
+        ("-version",),
+        r"ffprobe version (\S+)",
+        (
+            _env_path(
+                os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Links", "ffprobe.exe"
+            ),
+            _winget_package("Gyan.FFmpeg*", "ffmpeg-*", "bin", "ffprobe.exe"),
         ),
     ),
 }
@@ -93,7 +122,13 @@ class ExternalsRegistry:
         if found:
             return found
         for loc in spec.known_locations:
-            if loc and Path(loc).is_file():
+            if not loc:
+                continue
+            if "*" in loc:  # newest match of a glob (e.g. a versioned winget folder)
+                matches = _glob(loc)
+                if matches and Path(matches[0]).is_file():
+                    return matches[0]
+            elif Path(loc).is_file():
                 return loc
         return None
 

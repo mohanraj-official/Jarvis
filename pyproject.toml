@@ -88,10 +88,13 @@ ignore = [
 "src/jarvis/ui/pages/code.py" = ["E501"]
 "src/jarvis/ui/components/diff_view.py" = ["E501"]
 "src/jarvis/ui/components/compare_view.py" = ["E501"]
+"src/jarvis/ui/components/transcript_view.py" = ["E501"]
 "src/jarvis/ui/components/action_card.py" = ["E501"]
 "src/jarvis/ui/pages/settings.py" = ["E501"]
 "src/jarvis/media/*.py" = ["E501"]
 "src/jarvis/tools/builtin/image.py" = ["E501"]
+"src/jarvis/tools/builtin/media.py" = ["E501"]
+"src/jarvis/integrations/ffmpeg.py" = ["E501"]
 "src/jarvis/integrations/comfyui.py" = ["E501"]
 "src/jarvis/tools/builtin/web.py" = ["E501"]
 

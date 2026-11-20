@@ -12,7 +12,14 @@ from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QPixmap
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QProgressBar,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from jarvis.contracts.approvals import ApprovalRequest
 from jarvis.ui.components.approval_dialog import BUTTONS, RISK_TEXT
@@ -30,6 +37,7 @@ STATUS = {
     "timeout": ("Timed out", "danger"),
 }
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
+TEXT_EXT = {".txt", ".srt", ".vtt", ".md"}
 DECISION_TEXT = {
     "rejected_user": "You declined.",
     "timed_out_approval": "No answer in time, so it was not done.",
@@ -79,6 +87,9 @@ class ActionCard(QFrame):
         lay.addLayout(row)
         self.buttons: dict[str, Button] = {}
         self._thumbs = None
+        self._media: QVBoxLayout | None = None
+        self._progress: QProgressBar | None = None
+        self._progress_text: Label | None = None
 
     # -- status ---------------------------------------------------------------------------
     def set_status(
@@ -99,9 +110,72 @@ class ActionCard(QFrame):
         self.undo_id = undo_id if status == "ok" else None
         self.undo_btn.setVisible(self.undo_id is not None)
 
+    # -- progress (Phase 13) ----------------------------------------------------------------------
+    def set_progress(self, fraction: float | None, message: str | None) -> None:
+        """Live progress of a long call (media): a bar and e.g. "1:20 of 4:00 · about 2:10 left"."""
+        if self._progress is None:
+            box = QHBoxLayout()
+            self._progress = QProgressBar()
+            self._progress.setRange(0, 1000)
+            self._progress.setTextVisible(False)
+            self._progress.setMaximumHeight(6)
+            self._progress.setAccessibleName("Progress")
+            self._progress_text = Label("", "muted")
+            box.addWidget(self._progress, 1)
+            box.addWidget(self._progress_text)
+            self.layout().insertLayout(1, box)
+        if fraction is None:
+            self._progress.setRange(0, 0)  # busy
+        else:
+            self._progress.setRange(0, 1000)
+            self._progress.setValue(int(max(0.0, min(1.0, fraction)) * 1000))
+        self._progress_text.setText(message or "")
+
+    def _hide_progress(self) -> None:
+        if self._progress is not None:
+            self._progress.hide()
+            self._progress_text.hide()
+
+    # -- media results (Phase 13) ---------------------------------------------------------------
+    def _media_rows(self, outputs: list[str], meta: list[str]) -> None:
+        files = [o for o in outputs if Path(o).suffix.lower() not in IMAGE_EXT]
+        if not files or self._media is not None:
+            return
+        box = QVBoxLayout()
+        box.setSpacing(2)
+        for i, out in enumerate(files[:6]):
+            p = Path(out)
+            row = QHBoxLayout()
+            line = meta[outputs.index(out)] if outputs.index(out) < len(meta) else p.name
+            text = Label(line if p.name in line else f"{p.name} · {line}", "secondary")
+            text.setWordWrap(True)
+            text.setToolTip(out)
+            row.addWidget(text, 1)
+            if p.suffix.lower() in TEXT_EXT:
+                row.addWidget(Button("View", "ghost", icon_name="log",
+                                     on_click=lambda _c=False, o=out: self._view_text(o)))  # fmt: skip
+            row.addWidget(Button("Open", "ghost", icon_name="play" if p.suffix.lower() not in TEXT_EXT else "external",
+                                 on_click=lambda _c=False, o=out: QDesktopServices.openUrl(QUrl.fromLocalFile(o))))  # fmt: skip
+            if i == 0:
+                row.addWidget(Button("Open folder", "ghost", icon_name="folder",
+                                     on_click=lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(files[0]).parent)))))  # fmt: skip
+            box.addLayout(row)
+        self._media = box
+        self.layout().insertLayout(self.layout().count() - 1, box)
+
+    def _view_text(self, path: str) -> None:
+        from jarvis.ui.components.transcript_view import TranscriptDialog
+
+        TranscriptDialog(path, self.window()).exec()
+
     # -- image results (Phase 12) ---------------------------------------------------------------
-    def set_files(self, inputs: list[str], outputs: list[str]) -> None:
-        """Thumbnails of created images; click one to compare it with its original."""
+    def set_files(
+        self, inputs: list[str], outputs: list[str], meta: list[str] | None = None
+    ) -> None:
+        """Thumbnails of created images (click one to compare it with its original); rows with
+        details for audio, video and text results."""
+        self._hide_progress()
+        self._media_rows(outputs, meta or [])
         imgs = [o for o in outputs if Path(o).suffix.lower() in IMAGE_EXT and Path(o).is_file()]
         if not imgs or self._thumbs is not None:
             return

@@ -32,8 +32,10 @@ from jarvis.dev.github import GitHub
 from jarvis.dev.service import DevWorkspaceService
 from jarvis.integrations.browser import BrowserService, browsers_installed
 from jarvis.integrations.comfyui import ComfyUI
+from jarvis.integrations.ffmpeg import FFmpeg
 from jarvis.integrations.ollama_runtime import OllamaRuntime
 from jarvis.media.bg_removal import BackgroundRemover
+from jarvis.media.service import MediaService
 from jarvis.memory.indexer import DocumentIndexer
 from jarvis.memory.service import MemoryService
 from jarvis.security.elevation.client import ElevationClient, is_elevated
@@ -44,6 +46,7 @@ from jarvis.tools.builtin import builtin_tools
 from jarvis.tools.builtin.cmd_templates import load_templates
 from jarvis.tools.builtin.dev import dev_tools
 from jarvis.tools.builtin.image import image_tools
+from jarvis.tools.builtin.media import media_tools
 from jarvis.tools.builtin.memory import memory_tools
 from jarvis.tools.builtin.vision import vision_tools
 from jarvis.tools.builtin.web import web_tools
@@ -53,6 +56,7 @@ from jarvis.tools.registry import ToolRegistry
 from jarvis.tools.undo import UndoStore
 from jarvis.vision.service import VisionService
 from jarvis.voice.assets import VoiceAssets, load_manifest
+from jarvis.voice.stt_client import STTClient
 from jarvis.voice.voice_service import VoiceService
 
 log = logging.getLogger(__name__)
@@ -83,6 +87,7 @@ class Services:
     image_assets: VoiceAssets
     migration: migrate.MigrationReport
     interrupted_tasks: list[str]
+    media: MediaService | None = None
 
     async def close(self) -> None:
         """Ordered, time-bounded shutdown: tasks → child processes → database.
@@ -241,6 +246,18 @@ async def build_services(
         )
         + ". Generating images only through a ComfyUI you run yourself.",
     )
+    media = MediaService(
+        FFmpeg(externals, procs),
+        voice,
+        models,
+        capabilities,
+        paths.data / "media",
+        # a worker of its own, so live voice keeps working during long transcriptions
+        lambda: STTClient(procs, threads=voice.settings.stt_threads, timeout_s=300.0),
+    )
+    await media.start()
+    for tool in media_tools(media, security.guard):
+        registry.register(tool)
     capabilities.set(
         "dev_agent",
         CapabilityStatus.AVAILABLE,
@@ -296,6 +313,7 @@ async def build_services(
         vision=vision,
         dev=dev,
         image_assets=image_assets,
+        media=media,
         migration=report,
         interrupted_tasks=interrupted,
     )

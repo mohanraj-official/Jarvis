@@ -128,10 +128,9 @@ class ToolLoop:
                 "decision": result.decision,
                 "error": result.error.message if result.error else None,
                 "undo_id": (result.output or {}).get("undo_id"),
-                "inputs": [str(x) for x in (tc.arguments.get("paths") or [])[:8]]
-                if isinstance(tc.arguments.get("paths"), list)
-                else [],
+                "inputs": _inputs(tc.arguments),
                 "outputs": [str(x) for x in ((result.output or {}).get("outputs") or [])[:8]],
+                "meta": [str(x) for x in ((result.output or {}).get("meta") or [])[:8]],
             }
         )
         return result
@@ -197,3 +196,12 @@ class ToolLoop:
             content=f"Tool limit reached ({MAX_STEPS} steps / {MAX_CALLS} calls). Answer now with "
             "what you have and say what is left undone.",
         )
+
+
+def _inputs(arguments: dict) -> list[str]:
+    """Source files of a tool call (``paths`` list or a single ``path``) for result previews."""
+    paths = arguments.get("paths")
+    if isinstance(paths, list):
+        return [str(x) for x in paths[:8]]
+    path = arguments.get("path")
+    return [path] if isinstance(path, str) else []

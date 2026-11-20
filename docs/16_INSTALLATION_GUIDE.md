@@ -73,7 +73,7 @@ uv sync --extra imagegen   # Phase 12 experimental: openvino, openvino-genai
 | Ollama | 3 | `winget install --id Ollama.Ollama -e` (verified 0.40.16, ~3.2 GB) | The installer starts the Ollama tray app and adds it to Startup. JARVIS uses that server as **external** and never stops it. **Model folder:** the tray app's own *Settings → Model location* wins over the `OLLAMA_MODELS` environment variable; on this laptop it is set to `M:\JARVIS-models`. If no server is running, JARVIS starts a private one (`models.models_dir`, cloud features off). |
 | First models | 3 | Models page → Download (shows size/RAM/license first), or `uv run python scripts/model_tool.py pull qwen3:4b qwen3:1.7b` | qwen3:4b 2.50 GB + qwen3:1.7b 1.36 GB |
 | Playwright driver | 7 | Installed with the Python package; uses preinstalled **Microsoft Edge** (`channel="msedge"`) — no browser download | |
-| FFmpeg | 13 | `winget install --id Gyan.FFmpeg -e` | Or set path in Settings |
+| FFmpeg | 13 | `winget install --id Gyan.FFmpeg.Essentials -e` (verified 9.0.2 essentials build, GPL-3.0, ~115 MB) | JARVIS finds it on PATH, in WinGet's Links folder, or in WinGet's package folder (`%LOCALAPPDATA%\Microsoft\WinGet\Packages\Gyan.FFmpeg*\ffmpeg-*\bin`; winget did not create a command alias here). Or set the path in Settings. Without FFmpeg, the audio/video tools say how to install it |
 | Piper + voice | 9 | Downloaded by JARVIS Voice page (shows size/license) | Stored in `<models>\piper` |
 | faster-whisper model | 9 | Downloaded on first use (Voice page) | Stored in `<models>\whisper` |
 | Git | — | Already installed | |

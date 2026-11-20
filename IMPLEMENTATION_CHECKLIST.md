@@ -196,14 +196,14 @@ Last updated: 2026-11-19 (Phase 3 complete).
 
 | ID | Requirement | Pri | Phase | Status | Evidence |
 |---|---|---|---|---|---|
-| FR-MED-001 | FFmpeg detection and version check; guided install | P0 | 13 | Planned | — |
-| FR-MED-002 | Video: convert, trim, extract audio, thumbnails, concatenate, compress | P0 | 13 | Planned | — |
-| FR-MED-003 | Audio: convert, trim, normalise, merge | P0 | 13 | Planned | — |
-| FR-MED-004 | Transcription of audio/video files (reuses VOI STT worker) | P0 | 13 | Planned | — |
-| FR-MED-005 | Subtitle generation SRT/VTT; optional burn-in | P0 | 13 | Planned | — |
-| FR-MED-006 | Summarise audio/video via transcript | P1 | 13 | Planned | — |
-| FR-MED-007 | Speech synthesis to file (Piper) | P1 | 13 | Planned | — |
-| FR-MED-008 | Category-D features (text-to-video, music) presented as unsupported | P0 | 13 | Planned | — |
+| FR-MED-001 | FFmpeg detection and version check; guided install | P0 | 13 | Implemented & tested | `integrations/ffmpeg.py`, `core/externals.py` (PATH, WinGet links and package folder); FFmpeg 9.0.2 found; missing → E_UNAVAILABLE with the winget command (`test_missing_ffmpeg_is_unavailable_with_install_hint`) |
+| FR-MED-002 | Video: convert, trim, extract audio, thumbnails, concatenate, compress | P0 | 13 | Implemented & tested | `media/av.py` presets + `tools/builtin/media.py`; live: convert, trim (exact/fast), extract, thumbnail, join, compress to target (`tests/integration/test_ffmpeg_live.py`); argv injection tests; SC-16 cancel 0.05 s |
+| FR-MED-003 | Audio: convert, trim, normalise, merge | P0 | 13 | Implemented & tested | convert/trim/join for audio; `audio.normalize` (EBU R128) measured −30 dB tone → −16 LUFS ±1.5 |
+| FR-MED-004 | Transcription of audio/video files (reuses VOI STT worker) | P0 | 13 | Implemented & tested | `media/transcribe.py` (16 kHz WAV, 30 s windows at pauses, VAD, checkpoint/resume) with its own STT worker; 16.5× / 4.3× real time; WER ≤ 15 % live |
+| FR-MED-005 | Subtitle generation SRT/VTT; optional burn-in | P0 | 13 | Implemented & tested | `media/subtitles.py` (SRT/VTT, ≤ 2 × 42 chars, no overlaps); burn-in via libass with a fixed file name; SC-14 WER 3.3 % |
+| FR-MED-006 | Summarise audio/video via transcript | P1 | 13 | Implemented & tested | `media/summarize.py` map-reduce, Markdown with timestamps and action items; live qwen3:4b test |
+| FR-MED-007 | Speech synthesis to file (Piper) | P1 | 13 | Implemented & tested | `tts.to_file` (Piper; Windows Tamil voice for Tamil) → WAV/MP3; live |
+| FR-MED-008 | Category-D features (text-to-video, music) presented as unsupported | P0 | 13 | Implemented & tested | persona states video/music generation is impossible on this hardware (`test_persona_says_video_and_music_generation_are_impossible`); no generation tools exist |
 
 ## ORC — Agent orchestration (Phase 14)
 

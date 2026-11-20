@@ -298,6 +298,7 @@ class ToolExecutor:
                 ctx.cancel = task_ctx.cancel
                 ctx.progress = task_ctx.progress
                 ctx.pause_point = task_ctx.wait_if_paused
+            ctx.progress = self._progress_relay(ctx, ctx.progress)
             try:
                 async with asyncio.timeout(timeout):
                     out = await tool.run(args, ctx)  # the only call site of Tool.run (NFR-SEC-002)
@@ -441,10 +442,30 @@ class ToolExecutor:
                 duration_ms=result.duration_ms if result else None,
                 conversation_id=ctx.conversation_id,
                 undo_id=(result.output or {}).get("undo_id") if result else None,
-                inputs=_files(call.args.get("paths")),
+                inputs=_files(call.args.get("paths") or [call.args.get("path")]),
                 outputs=_files((result.output or {}).get("outputs")) if result else [],
+                meta=_files((result.output or {}).get("meta")) if result else [],
             ),
         )
+
+    def _progress_relay(self, ctx: ExecutionContext, inner):
+        """Also publish ``tool.progress`` (at most ~4 per second) so the chat's action card
+        can show progress for a call that runs inside an assistant turn."""
+        last = [0.0]
+
+        def relay(fraction: float | None, message: str | None) -> None:
+            inner(fraction, message)
+            now = time.monotonic()
+            if now - last[0] < 0.25 and fraction not in (0.0, 1.0):
+                return
+            last[0] = now
+            self.bus.publish(
+                "tool.progress",
+                {"call_id": ctx.call_id, "conversation_id": ctx.conversation_id,
+                 "fraction": fraction, "message": message},
+            )  # fmt: skip
+
+        return relay
 
 
 def _files(value) -> list[str]:

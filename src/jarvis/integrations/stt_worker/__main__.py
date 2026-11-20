@@ -54,9 +54,10 @@ def _transcribe(req: dict[str, Any]) -> dict[str, Any]:
         audio,
         language=lang,
         beam_size=int(req.get("beam_size", 1)),
-        vad_filter=False,  # JARVIS already cut the utterance with its own VAD
+        # live voice: JARVIS already cut the utterance with its own VAD; files: VAD + timestamps
+        vad_filter=bool(req.get("vad", False)),
         condition_on_previous_text=False,
-        without_timestamps=True,
+        without_timestamps=not req.get("timestamps", False),
         task="transcribe",
     )
     segs = [{"start": round(s.start, 2), "end": round(s.end, 2), "text": s.text.strip()}

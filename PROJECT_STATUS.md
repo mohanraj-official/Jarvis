@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Last updated | 2026-11-19 |
-| Current phase | **Phase 12: Image tools. Completed** |
+| Current phase | **Phase 13: Audio and video. Completed** |
 | Current module | None in progress |
-| Next phase | Phase 13: Audio and video (see `NEXT_STEP.md`) |
-| Overall implementation status | MVP plus browser automation and personal memory: JARVIS chats, acts on the laptop through tools, searches and reads the web in its own Chrome window, remembers what you choose, and talks: push-to-talk or "Hey Jarvis", local speech recognition (English and Tamil) and spoken answers, and looks at the screen or images when asked (Windows OCR + a local vision model, every capture visible, password managers never captured). It also works on code projects you register: reviewed patches with backups, tests, templates and git (push asked every time). Every action is checked, approved where needed and audited; voice never approves anything. It edits images in batches (convert, resize, enhance, remove backgrounds), never overwriting originals. Audio and video are next |
+| Next phase | Phase 14: Multi-agent orchestration (see `NEXT_STEP.md`) |
+| Overall implementation status | MVP plus browser automation and personal memory: JARVIS chats, acts on the laptop through tools, searches and reads the web in its own Chrome window, remembers what you choose, and talks: push-to-talk or "Hey Jarvis", local speech recognition (English and Tamil) and spoken answers, and looks at the screen or images when asked (Windows OCR + a local vision model, every capture visible, password managers never captured). It also works on code projects you register: reviewed patches with backups, tests, templates and git (push asked every time). Every action is checked, approved where needed and audited; voice never approves anything. It edits images in batches (convert, resize, enhance, remove backgrounds), never overwriting originals. It converts, cuts, joins and compresses audio and video with FFmpeg, transcribes recordings, makes subtitles and summaries, and saves speech to files. Multi-agent orchestration is next |
 
 ## Completed
 | Phase | Deliverable | Evidence |
@@ -24,6 +24,7 @@
 | 10 | Screen & vision: capture (screen, window, area) with flash + pill on every capture; password managers / Windows Security / banking titles refused or blurred; Windows OCR (ms); qwen3-vl:2b-instruct for understanding (~40 s per new image); "what's on my screen?" tool (asked); Screenshot menu and image attachments in chat; viewer with OCR boxes | `tests/manual/phase10.md`, screenshots |
 | 11 | Software development: Code page (register folders, templates python_package / fastapi_service / static_site / pyside6_app with their own tests); overview, search, symbols; patches as reviewed diffs (per-file accept, backups, revert); tests/lint/uv through command templates in the project's own environment; fix-tests loop (≤ 3 rounds, each patch asked; live qwen3:4b fixed a bug in 27 s); git (push/pull asked every time, never forced); optional GitHub with a token in Credential Manager | `tests/manual/phase11.md`, screenshots |
 | 12 | Image tools: convert/compress/strip metadata, resize, rotate/flip/crop, enhance, classic 2× enlarge, background removal (ISNet, ~1 s/photo, IoU ≥ 0.989 on synthetic fixtures); batches ≤ 500 with preview, progress, cancel; never overwrites (`-jarvis`); thumbnails + before/after in chat; generation only via a user-run ComfyUI, honest answer otherwise (SC-20) | `tests/manual/phase12.md` |
+| 13 | Audio & video: FFmpeg 9.0.2 (owner-approved) presets for convert/trim/extract/thumbnail/join/compress, loudness normalise; file transcription (16.5× real time base.en, 4.3× small; checkpoint/resume); SRT/VTT subtitles ≤ 2×42 chars + burn-in (SC-14 WER 3.3 %); map-reduce summaries; speech to MP3/WAV; cancel 0.05 s (SC-16); progress with ETA and transcript viewer in chat; video/music generation stated as impossible (FR-MED-008) | `tests/manual/phase13.md` |
 
 ## Installed models (owner-approved)
 | Profile | Model | Size | License | Measured |
@@ -32,8 +33,8 @@
 | Fast | qwen3:1.7b | 1.36 GB | Apache-2.0 | 20–26 tokens/s · first token 0.24–0.29 s · 1.9 GB RAM |
 
 ## Test status (last run 2026-11-19, `scripts\check.ps1`)
-- Unit 470 · architecture 990 · integration 204 · contract 190 · security 25 · UI 232 → **2 110 passed, 0 failed, 1 skipped** (Notepad was open, so the Notepad test left your window alone), including 27 live tests (real model, real desktop, real Chrome); they skip with a reason when something is missing or Windows is locked.
-- Wall-clock pass without coverage: real-model 1 100-token stream, longest GUI gap 21 ms (limit 100; start-up objects frozen against GC pauses); GUI gap while 30 s of speech is transcribed 15 ms; memory search with 10 k memories + 100 k messages ≤ 186 ms (limit 300 ms).
+- Unit 560 · architecture 1 031 · integration 212 · contract 214 · security 25 · UI 235 → **2 277 tests**. Final full run: **2 276 passed, 1 failed**: the Phase 10 live window-OCR test, because a full-screen video (Movies & TV) covered its test window. Re-run on its own after the video was closed: **passed**. An earlier run's only failure (an audit test that did not expect the new `ffprobe` entry) was fixed and passed in the final run
+- Wall-clock pass without coverage: real-model 1 100-token stream, longest GUI gap 26 ms (limit 100); GUI gap while 30 s of speech is transcribed 4 ms; memory search with 10 k memories + 100 k messages ≤ 186 ms (limit 300 ms).
 - ruff check PASS · ruff format PASS · coverage 84 %.
 
 ## Chat performance (measured, qwen3:4b-instruct)
@@ -46,9 +47,9 @@ Nothing.
 None.
 
 ## Outstanding issues
-See `KNOWN_ISSUES.md` (KI-001…KI-039). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
+See `KNOWN_ISSUES.md` (KI-001…KI-042). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
 - The iGPU is 38 % slower than the CPU, so it stays off.
-- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) Phase 7 M7-03…06, Phase 8 M8-03…08 (M8-08 is the ADR-009 search evaluation) Phase 9 M9-03…08 (your voice: push-to-talk, kill switch, wake word over 30 min, Tamil, barge-in, conversation mode) Phase 10 M10-03…06 (SC-09 by voice, screenshot questions, exclusions, viewer) Phase 11 M11-03…06 (FastAPI project, fix loop, commit/push, optional GitHub) and Phase 12 M12-03…05 (real product photos, convert/strip, honest video answer).
+- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) Phase 7 M7-03…06, Phase 8 M8-03…08 (M8-08 is the ADR-009 search evaluation) Phase 9 M9-03…08 (your voice: push-to-talk, kill switch, wake word over 30 min, Tamil, barge-in, conversation mode) Phase 10 M10-03…06 (SC-09 by voice, screenshot questions, exclusions, viewer) Phase 11 M11-03…06 (FastAPI project, fix loop, commit/push, optional GitHub) and Phase 12 M12-03…05 (real product photos, convert/strip, honest video answer) and Phase 13 M13-03…07 (real lecture subtitles, Tamil transcript, meeting summary, WhatsApp compress, honest music/video answer).
 
 ## Owner actions
 - Optional quick checks in `tests/manual/phase02.md` and `tests/manual/phase03.md`.
@@ -56,8 +57,8 @@ See `KNOWN_ISSUES.md` (KI-001…KI-039). KI-001 (estimates) and KI-003 (iGPU unk
 - Optional quick checks in `tests/manual/phase05.md` (M5-02…07).
 - Choose authorised folders: the first-run dialog appears at the next start (KI-021).
 - Decide on M6-03 (real UAC install of 7-Zip) before or after Phase 7.
-- Phase 13 needs FFmpeg (checked first; installing it needs your OK). Optional now: add the Windows Tamil voice (Settings → Time & language → Language → Tamil → Speech).
-- Git: Phases 0–11 are on GitHub (`mohanraj-official/Jarvis`). Phase 12 is not committed yet.
+- Phase 14 needs no downloads (custom orchestrator). Optional now: add the Windows Tamil voice (Settings → Time & language → Language → Tamil → Speech).
+- Git: Phases 0–12 are on GitHub (`mohanraj-official/Jarvis`). Phase 13 is not committed yet.
 
 ## Module status overview
 | Phase | Module | Status |
@@ -74,8 +75,8 @@ See `KNOWN_ISSUES.md` (KI-001…KI-039). KI-001 (estimates) and KI-003 (iGPU unk
 | 10 | Screen & vision | **Implemented & tested** (qwen3-vl:2b-instruct; OCR English only) |
 | 11 | Dev agent | **Implemented & tested** (qwen3:4b; GitHub tested against a mock server) |
 | 12 | Image | **Implemented & tested** (ISNet background removal; AI upscale deferred; local generation skipped by owner; ComfyUI optional) |
-| 13 | Audio & video | Planned (next; video/music generation: Unavailable (hardware)) |
-| 14 | Orchestration | Planned |
+| 13 | Audio & video | **Implemented & tested** (FFmpeg 9.0.2; synthetic speech only so far; video/music generation: Unavailable (hardware)) |
+| 14 | Orchestration | Planned (next) |
 | 15 | Task manager (completion) | Planned |
 | 16 | Security hardening | Planned |
 | 17 | Integration & E2E | Planned |

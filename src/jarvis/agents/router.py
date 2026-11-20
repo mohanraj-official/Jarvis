@@ -97,6 +97,20 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         r"images?|photos?|pictures?|png|jpe?g)\b",
         ["screen.what_is_here", "screen.ocr", "screen.capture", "image.describe"],
     ),
+    # Audio and video (Phase 13): FFmpeg presets (edit) and speech: transcripts, subtitles,
+    # summaries and speech files.
+    "media_speech": (
+        r"\b(transcri\w*|subtitles?|captions?|srt|vtt|text.to.speech|tts|voice.?over|read .{1,40} aloud .{0,20}file|"
+        r"(summari[sz]e|summary)\b.{0,40}\b(videos?|audio|recordings?|lectures?|podcasts?|meetings?|calls?|mp3|mp4)|"
+        r"(videos?|audio|recordings?|lectures?|podcasts?|meetings?|mp3|mp4)\b.{0,40}\b(summari[sz]e|summary))\b",
+        ["media.transcribe", "media.subtitles", "media.summarize", "tts.to_file", "media.probe", "fs.search"],
+    ),
+    "media_edit": (
+        r"\b(videos?|audio|sound|music|songs?|mp3|mp4|mkv|mov|avi|wav|m4a|flac|ogg|opus|webm|gifs?|podcasts?|"
+        r"recordings?|clips?|trim|ffmpeg|loudness|loud|quiet|normali[sz]e|lectures?)\b",
+        ["media.convert", "media.trim", "media.compress", "media.extract_audio", "audio.normalize",
+         "media.concat", "media.thumbnail", "media.probe", "fs.list", "fs.search"],
+    ),
     # Image tools (Phase 12): editing photos; generation only via a user-run ComfyUI.
     "image_edit": (
         r"\b(resize|crop|rotate|flip|compress|convert|enhance|sharpen|denoise|upscale|enlarge|"
@@ -119,10 +133,18 @@ MAX_TOOLS = 16
 
 
 def route(text: str, available: set[str]) -> tuple[list[str], list[str]]:
-    """Returns (groups matched, tool names offered), limited to ``available`` tools."""
-    groups, names = [], []
+    """Returns (groups matched, tool names offered), limited to ``available`` tools. When
+    several groups match, tools are taken from each group in turn (each list is ordered by
+    importance), so the limit never crowds one group out entirely."""
+    groups: list[str] = []
+    lists: list[list[str]] = []
     for name, (rx, tools) in _COMPILED.items():
         if rx.search(text):
             groups.append(name)
-            names += [t for t in tools if t in available and t not in names]
+            lists.append([t for t in tools if t in available])
+    names: list[str] = []
+    for i in range(max((len(x) for x in lists), default=0)):
+        for x in lists:
+            if i < len(x) and x[i] not in names:
+                names.append(x[i])
     return groups, names[:MAX_TOOLS]

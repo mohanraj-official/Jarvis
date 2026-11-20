@@ -323,3 +323,46 @@ async def test_location_changes_are_audited_and_validated(env) -> None:
     assert r.status == "denied" and "reading only" in r.error.message
     actions = [a["action"] for a in await env.sec.audit.recent(20)]
     assert "location.added" in actions and "location.access_changed" in actions
+
+
+class ProgArgs(StrictModel):
+    path: str
+
+
+class ProgOut(BaseModel):
+    outputs: list[str]
+    meta: list[str]
+
+
+class Progressing(Tool):
+    """A media-like tool: reports progress and returns files with details (Phase 13)."""
+
+    # named after a tool the shipped policy allows, so no approval is needed in this test
+    spec = ToolSpec(name="memory.search", title="Progress", description="test double",
+                    input_model=ProgArgs, output_model=ProgOut, level=PermissionLevel.READ,
+                    path_args=(("path", "read"),))  # fmt: skip
+
+    async def run(self, args: ProgArgs, ctx: ExecutionContext) -> ProgOut:
+        for i in range(5):
+            ctx.progress(i / 4, f"step {i}")
+            await asyncio.sleep(0.01)
+        return ProgOut(outputs=[args.path], meta=["notes.txt: 16 bytes"])
+
+
+async def test_progress_events_and_file_details_reach_the_chat(env) -> None:
+    """``tool.progress`` lets the chat's action card show progress (throttled, first and last
+    always sent); ``tool.completed`` carries the single ``path`` input and per-output details."""
+    env.registry.register(Progressing())
+    progress, done = [], []
+    env.bus.subscribe("tool.progress", lambda ev: progress.append(ev.payload))
+    env.bus.subscribe("tool.completed", lambda ev: done.append(ev.payload))
+    note = str(env.home / "Docs" / "notes.txt")
+    r = await run(env, "memory.search", ExecutionContext(), path=note)
+    await asyncio.sleep(0.05)
+    assert r.status == "ok", r.error
+    assert progress[0]["fraction"] == 0.0 and progress[-1]["fraction"] == 1.0
+    assert all(p["call_id"] == r.call_id and "conversation_id" in p for p in progress)
+    assert len(progress) < 5  # throttled
+    summary = done[-1]
+    assert summary["inputs"] == [note] and summary["outputs"] == [note]
+    assert summary["meta"] == ["notes.txt: 16 bytes"]

@@ -1,21 +1,20 @@
 # Next Step
 
-## Phase 13: Audio and video
-Prompt: [prompts/13_AUDIO_AND_VIDEO.md](prompts/13_AUDIO_AND_VIDEO.md)
+## Phase 14: Multi-agent orchestration
+Prompt: [prompts/14_AGENT_ORCHESTRATION.md](prompts/14_AGENT_ORCHESTRATION.md)
 
 ### Goal
-Practical media work with FFmpeg and the voice models already installed:
-- probe, convert, trim, extract audio, thumbnails, join, compress, normalise audio;
-- transcribe audio and video files (English and Tamil);
-- subtitles (SRT/VTT, optional burn-in);
-- summaries of recordings;
-- speech to audio files.
-
-Generative video and music are explained honestly as not possible on this hardware.
+Replace the interim single-agent tool loop with a tested orchestrator:
+- agent definitions (`config/agents.toml`), only for completed modules;
+- a main assistant that answers, calls tools, delegates, plans or asks you;
+- visible plans for multi-step work, step verification, bounded retries and loop detection;
+- strict permission intersection (an agent never gets more rights than you gave);
+- run traces and an Agents page.
 
 ### Prerequisites
-- [x] Phases 1–12 completed; `scripts\check.ps1` passes.
-- [ ] FFmpeg: checked at the start of the phase. If missing, installing it (winget, about 100 MB, LGPL/GPL build) needs your OK.
+- [x] Phases 1–13 completed; `scripts\check.ps1` passes.
+- [ ] Routing baseline (`scripts/eval_routing.py`) extended to at least 60 cases during the phase.
+- No downloads expected (custom orchestrator, ADR-007). Any model change would be asked first.
 
 ### How to start
 Say **START NEXT MODULE**.
