@@ -36,7 +36,7 @@ Selection rule: prefer the simplest free, maintained, Windows-native option that
 | DOCX text | **python-docx** | Document indexing | MIT | uv | — | 8 |
 | Orchestration | **Custom lightweight orchestrator** (no framework) | Routing, plans, agent loops | — | — | — | 14 |
 | Testing | **pytest**, **pytest-asyncio**, **pytest-qt**, **pytest-cov**, **ruff** | Tests, lint, format | MIT | uv (dev group) | — | 1 |
-| Packaging | **PyInstaller** (one-folder) + **Inno Setup** | Executable + per-user installer | GPL w/ bootloader exception / Inno license (free) | uv / winget | — | 18 |
+| Packaging | **PyInstaller 6.22.3** (one-folder) + `pyinstaller-hooks-contrib` 2026.9, `altgraph`, `pefile`, `setuptools` (dev-only) + **Inno Setup 6.7.3** | Executables + per-user installer | GPL-2.0+ with bootloader exception (built app not affected) / hooks GPL-2.0 or Apache-2.0 / MIT / MIT / MIT / Inno Setup licence (free, commercial use allowed) | uv dev group / winget `--scope user` (owner-approved, Phase 18) | — | 18 |
 | VCS | Git 2.56 (installed) | Source control; dev agent | GPL-2.0 (external) | present | — | 1/11 |
 
 ### Optional (disabled by default, never required)

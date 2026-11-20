@@ -23,6 +23,34 @@ from jarvis.ui.theme import tokens as t
 log = logging.getLogger(__name__)
 
 
+class LazyPages(dict):
+    """Page id -> page widget, each page built the first time it is asked for.
+
+    Building every page at start-up cost most of the UI build: Qt styles each widget as it
+    joins the window, ~1 000 widgets over 13 pages (Phase 18 profile). Unbuilt pages hold
+    ``None``; ``pages[id]`` / ``pages.get(id)`` build them, iterating the ids does not."""
+
+    def __init__(self, build) -> None:
+        super().__init__()
+        self._build = build
+
+    def __getitem__(self, key: str) -> QWidget:
+        page = super().__getitem__(key)
+        return self._build(key) if page is None else page
+
+    def get(self, key: str, default=None):  # type: ignore[override]
+        return self[key] if key in self else default  # noqa: SIM401 - self.get would recurse
+
+    def values(self):  # type: ignore[override]
+        return [self[k] for k in self]
+
+    def items(self):  # type: ignore[override]
+        return [(k, self[k]) for k in self]
+
+    def built(self, key: str) -> bool:
+        return super().get(key) is not None
+
+
 def ai_pill_status(cap: Capability) -> tuple[str, str]:
     """Header/floating pill text for the ``llm`` capability (always the real state)."""
     if cap.status is CapabilityStatus.AVAILABLE:
@@ -80,13 +108,14 @@ class MainWindow(QMainWindow):
         self.toasts = ToastHost(root)
         ctx.toasts = self.toasts
 
-        self.pages: dict[str, QWidget] = {}
+        self.pages = LazyPages(self._build_page)
         self.specs: dict[str, PageSpec] = {}
+        self._placeholders: dict[str, QWidget] = {}
         for spec in registry.visible(ctx.services.capabilities):
-            page = spec.factory(ctx)
-            self.pages[spec.id] = page
+            dict.__setitem__(self.pages, spec.id, None)  # built on first use
             self.specs[spec.id] = spec
-            self.stack.addWidget(page)
+            self._placeholders[spec.id] = QWidget()
+            self.stack.addWidget(self._placeholders[spec.id])
             self.sidebar.add_page(spec.id, spec.title, spec.icon, spec.group, spec.shortcut)
             if spec.shortcut:
                 QShortcut(
@@ -129,6 +158,15 @@ class MainWindow(QMainWindow):
         self._current: str | None = None
         if self.pages:
             self.show_page(next(iter(self.pages)))
+
+    def _build_page(self, page_id: str) -> QWidget:
+        page = self.specs[page_id].factory(self.ctx)
+        holder = self._placeholders.pop(page_id)
+        self.stack.insertWidget(self.stack.indexOf(holder), page)
+        self.stack.removeWidget(holder)
+        holder.deleteLater()
+        dict.__setitem__(self.pages, page_id, page)
+        return page
 
     # -- navigation -------------------------------------------------------------------
     def show_page(self, page_id: str) -> None:

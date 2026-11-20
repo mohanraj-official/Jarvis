@@ -4,6 +4,17 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-20: Phase 18: Packaging and release (v1.0.0)
+- **New (owner-approved):** `pyinstaller` 6.22.3 and `pyinstaller-hooks-contrib` 2026.9 as dev-only build tools (GPL-2.0+ with the bootloader exception; they are not part of the app), with `altgraph`, `pefile`, `setuptools`. Inno Setup 6.7.3 installed per-user through winget.
+- **Windows installer** (`JARVIS-1.0.0-setup.exe`): installs for your user only, no administrator rights, into `%LOCALAPPDATA%\Programs\JARVIS`; Start-menu shortcut, optional desktop shortcut and start with Windows; uninstalling asks before deleting your data (default: keep). Models are not bundled.
+- **Packaged programs:** `jarvis.exe` plus three small helpers (speech recognition, speech output, administrator helper) sharing one runtime folder. Every place that starts a helper goes through one launcher, so source and packaged builds behave the same.
+- **About JARVIS** (tray menu and Settings): version, where your data is, and every third-party licence.
+- **Faster start-up:** pages are built when first opened; labels become selectable on first click; Qt's one-time style and font work runs while the services start; keyring loads on first use. Installed app: launch to a usable window **3.5 s** (was 5.8–6.5 s; UI build 3.7 s → 0.9 s); from source 4.3 s. Target 3 s not quite reached (KI-052).
+- **Licences shipped:** Piper text-to-speech (GPL-3.0) is bundled as its own program with the GPL-3.0 text and a written source offer; Qt (LGPL-3.0) with the LGPL text; all in `_internal\licenses`. Program files are installed read-only.
+- **Tested:** `scripts/installer_test.py` installs 0.17.0, upgrades to 1.0.0 (data kept), smoke-tests the installed copy and uninstalls cleanly.
+- **Fixed:** a helper-launch change briefly used `subprocess` outside `core/procs` (caught by the architecture test).
+- **Build pipeline** (`scripts/build_release.ps1`): locked dependencies, full tests, PyInstaller, smoke test of the built program (`scripts/smoke_test_build.py`), installer, SHA-256 checksums.
+
 ### 2026-11-20: Phase 17: Integration and end-to-end testing (v0.17.0)
 - **No new packages or downloads.** The version shown by the app is right again (it said 0.12.0 since Phase 12); a test now keeps it, `pyproject.toml` and this file in step.
 - **New tests:**

@@ -13,7 +13,6 @@ import asyncio
 import base64
 import json
 import logging
-import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -21,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from jarvis.contracts.errors import ErrorCode, JarvisError
+from jarvis.core.launch import helper_argv
 from jarvis.core.procs import ProcessSupervisor
 
 log = logging.getLogger(__name__)
@@ -84,7 +84,7 @@ class STTClient:
     ) -> None:
         self.procs = procs
         self.threads = threads
-        self.python = python or sys.executable
+        self.python = python  # None: this installation's own worker (core.launch)
         self.timeout_s = timeout_s
         self.policy = RestartPolicy()
         self._proc: asyncio.subprocess.Process | None = None
@@ -101,7 +101,7 @@ class STTClient:
         if self.running:
             return
         self._proc = await self.procs.start_pipe(
-            [self.python, "-m", "jarvis.integrations.stt_worker"],
+            helper_argv("jarvis.integrations.stt_worker", python=self.python),
             env_overrides={"PYTHONIOENCODING": "utf-8", "HF_HUB_OFFLINE": "1"},
         )
         self._stderr = asyncio.create_task(self._drain(self._proc))

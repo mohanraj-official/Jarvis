@@ -40,3 +40,6 @@ desktop.ini
 
 # Phase 17 soak runs (large, machine-specific; results are summarised in docs/REPORT_RELEASE_READINESS.md)
 soak_runs/
+
+# Phase 18 build logs
+/*.log

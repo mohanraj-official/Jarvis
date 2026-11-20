@@ -208,6 +208,8 @@ class SettingsPage(PageBase):
             "muted",
         )
         adv.body.addWidget(about)
+        adv.body.addWidget(Button("About JARVIS and licences…", "ghost", icon_name="info",
+                                  on_click=lambda: ctx.extras["show_about"]()))  # fmt: skip
         self.body.addWidget(adv)
 
         ctx.signals.settings_changed.connect(self._on_settings)

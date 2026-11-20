@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from jarvis.contracts.errors import ErrorCode, JarvisError
+from jarvis.core.launch import helper_argv
 from jarvis.security.elevation.protocol import ProtocolError, make_request, verify_result
 
 ERROR_CANCELLED = 1223
@@ -73,12 +74,13 @@ def runas_launcher(folder: Path) -> int:
     import win32process
     from win32com.shell import shell, shellcon
 
+    argv = helper_argv("jarvis.security.elevation.helper", str(folder))
     try:
         info = shell.ShellExecuteEx(
             fMask=shellcon.SEE_MASK_NOCLOSEPROCESS,
             lpVerb="runas",
-            lpFile=sys.executable,
-            lpParameters=f'-m jarvis.security.elevation.helper "{folder}"',
+            lpFile=argv[0],  # absolute path: python.exe, or jarvis-elevated.exe when packaged
+            lpParameters=" ".join(f'"{a}"' for a in argv[1:]),  # module/folder: no quotes inside
             nShow=win32con.SW_HIDE,
         )
     except Exception as exc:  # pywintypes.error

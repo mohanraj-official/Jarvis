@@ -78,7 +78,9 @@ Limitations known at Phase 0. Runtime bugs go to `KNOWN_ISSUES.md`; this file co
 | LIM-55 | Only tasks with their own checkpoint (indexing, model downloads, media transcription) resume after a restart; others must be started again | — |
 | LIM-56 | Injection *detection* is heuristic (34 of 36 corpus cases flagged); safety does not depend on it: every change after untrusted content is asked with its source | Read the approval card |
 | LIM-57 | Emergency stop turns voice off (microphone closed) and revokes this session's permissions; after Resume, turn voice on again if wanted | — |
-| LIM-58 | Cold start to a usable window takes about 5.7 s on this laptop (target 3 s): Python imports ~2.8 s, services 0.8 s, building the UI 2.2 s (Phase 17 measurement) | Start JARVIS with Windows and keep it in the tray |
+| LIM-58 | Starting JARVIS takes about 3.5 s in the installed version (7.5 s the first time, while antivirus checks the new files; 4.3 s from source), slightly above the 3 s target | Start JARVIS with Windows and keep it in the tray |
 | LIM-59 | With little free memory the Balanced model is unloaded to make room for the small title model; the next answer then waits ~10 s while it loads again | Close other large apps; the first word is 0.1 s when the model stays loaded |
 | LIM-60 | Under a burst of background work (several tasks finishing every second) the window can pause for up to ~0.2 s; normal use stays under 30 ms | — |
 | LIM-61 | The Tasks page shows the newest 300 finished tasks; older ones stay in the database | — |
+| LIM-62 | The installer is not code-signed; Windows SmartScreen may warn the first time | Check the SHA-256 checksum, then More info → Run anyway |
+| LIM-63 | Models, Ollama and FFmpeg are not inside the installer (size and licences); JARVIS installs each when you ask, showing size and licence | — |

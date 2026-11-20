@@ -127,6 +127,8 @@ class DesktopApp:
         self.tray.open_main.connect(self.window.bring_to_front)
         self.tray.toggle_floating.connect(self.floating.toggle)
         self.tray.quit_requested.connect(self.quit)
+        self.tray.about_requested.connect(self.show_about)
+        self.ctx.extras["show_about"] = self.show_about
         self.tray.emergency_stop.connect(self.emergency_stop)
         self._stop_banner: Banner | None = None
         self.bridge.event.connect(self._on_event)
@@ -177,6 +179,11 @@ class DesktopApp:
         if self.hotkey_result is not None and not self.hotkey_result.ok:
             self.ctx.toast("Global shortcut unavailable", self.hotkey_result.error or "", "warning")
         log.info("UI ready", extra={"ms": round((time.perf_counter() - self.started_at) * 1000)})
+
+    def show_about(self) -> None:
+        from jarvis.ui.about_dialog import AboutDialog
+
+        AboutDialog(self.ctx, self.window).exec()
 
     def quit(self) -> None:
         if self._closing:
@@ -342,6 +349,32 @@ def _set_app_user_model_id() -> None:
         log.debug("could not set AppUserModelID")
 
 
+def _warm_up_qt() -> None:
+    """Do Qt's one-time start-up work while the services are still being built.
+
+    The first widget styled under the app stylesheet makes Qt parse the whole sheet (~0.5 s),
+    and the first text drawn loads the Windows font list (~0.4 s); both used to happen inside
+    the UI build after the services were ready (Phase 18 profile). Fonts load on a thread
+    (allowed for QFontDatabase); the stylesheet must be parsed on the GUI thread."""
+    import threading
+
+    from PySide6.QtGui import QFontDatabase
+    from PySide6.QtWidgets import QPushButton, QVBoxLayout, QWidget
+
+    threading.Thread(target=QFontDatabase.families, name="font-warmup", daemon=True).start()
+    probe = QWidget()
+    lay = QVBoxLayout(probe)
+    from jarvis.ui.components.basic import Label
+
+    lay.addWidget(Label("JARVIS", "title"))
+    lay.addWidget(Label("warm-up", "secondary"))
+    lay.addWidget(QPushButton("warm-up"))
+    probe.ensurePolished()
+    for child in probe.findChildren(QWidget):
+        child.ensurePolished()
+    probe.deleteLater()
+
+
 def run_gui(paths: AppPaths, instance_name: str | None, minimized: bool) -> int:
     """Entry point for the desktop app. Returns the process exit code."""
     instance = SingleInstance(instance_name)
@@ -379,8 +412,10 @@ def run_gui(paths: AppPaths, instance_name: str | None, minimized: bool) -> int:
     exit_code = 0
     try:
         runtime.start()
+        pending = runtime.submit(build_services(paths, settings, bus, store))
+        _warm_up_qt()  # while the core thread builds services (Phase 18: ~0.5–0.9 s saved)
         try:
-            services = runtime.call(build_services(paths, settings, bus, store), timeout=60)
+            services = pending.result(timeout=60)
         except JarvisError as exc:
             QMessageBox.critical(
                 None, "JARVIS could not start", f"{exc.info.message}\n\n{exc.info.hint or ''}"

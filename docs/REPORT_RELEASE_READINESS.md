@@ -117,3 +117,9 @@ Run 1 found the leak: the Tasks page kept a widget for every finished task (~185
 - Live scenarios: every code guarantee held. Model quality: SC-02, 08, 19, 20 as expected; SC-01 right answer, first word 6.2 s (model reload); SC-04 the model asked to delete only the `.tmp` files but the scripted user's rule did not accept that request in this run (quality note only, nothing unapproved happened).
 - After the fixes, `test_live_answer_follow_up_title_and_stop` passes (first answer 9.9 s cold, follow-up 0.6 s, Stop 15 ms).
 - Note: Ollama (external) stopped twice during the session with nothing in its log; JARVIS's handling of that is exactly what `test_engine_dying_mid_answer_…` checks.
+
+## 9. Phase 18 addendum (v1.0.0, 2026-11-20)
+- **Sign-off:** the owner signed off this report with "speed up start-up in Phase 18".
+- **Start-up (item 1):** packaged 3.5–3.6 s, first launch after install 7.5 s (antivirus scan); from source 4.3 s. Still above 3 s (KI-052); the owner decides whether to accept it or evaluate Nuitka.
+- **Soak (item 2):** the 8 h run is in progress (0 errors and flat RSS at 3.4 h); result to be added from `soak_runs/full/summary.json`.
+- **Packaging:** smoke test of the built and installed program and the install → upgrade → uninstall test all pass (`tests/manual/phase18.md`).

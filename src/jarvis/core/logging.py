@@ -79,7 +79,7 @@ def setup_logging(
         file_handler.addFilter(RedactionFilter())
         _handlers.append(file_handler)
 
-        if console:
+        if console and sys.stderr is not None:  # a windowed packaged build has no console
             console_handler = logging.StreamHandler(sys.stderr)
             console_handler.setFormatter(
                 logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s", "%H:%M:%S")

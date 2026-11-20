@@ -10,9 +10,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from typing import TYPE_CHECKING
 
-import keyring
-from keyring.errors import KeyringError, PasswordDeleteError
+if TYPE_CHECKING:  # keyring loads on first use: ~0.13 s of start-up (Phase 18)
+    import keyring
 
 from jarvis.contracts.errors import ErrorCode, JarvisError
 
@@ -31,13 +32,23 @@ def _service(name: str) -> str:
 
 class SecretStore:
     def __init__(self, backend: keyring.backend.KeyringBackend | None = None) -> None:
-        self._backend = backend or keyring.get_keyring()
+        self._given = backend
+
+    @property
+    def _backend(self) -> keyring.backend.KeyringBackend:
+        if self._given is None:
+            import keyring
+
+            self._given = keyring.get_keyring()
+        return self._given
 
     @property
     def backend_name(self) -> str:
         return type(self._backend).__name__
 
     def _call(self, fn, *args):
+        from keyring.errors import KeyringError, PasswordDeleteError
+
         try:
             return fn(*args)
         except PasswordDeleteError:

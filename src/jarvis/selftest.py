@@ -16,6 +16,7 @@ import psutil
 
 from jarvis import __version__
 from jarvis.contracts.tasks import TaskSpec, TaskState
+from jarvis.core.launch import helper_argv
 from jarvis.data.migrate import current_version
 from jarvis.services import Services
 from jarvis.tasks.context import TaskContext
@@ -65,11 +66,7 @@ async def run_selftest(services: Services) -> dict[str, Any]:
                 child_started.set()
 
         await services.procs.run(
-            [
-                sys.executable,
-                "-c",
-                "import os, time; print(os.getpid(), flush=True); time.sleep(60)",
-            ],
+            helper_argv("jarvis.core.sleeper", "60"),
             timeout=120,
             on_line=on_line,
         )

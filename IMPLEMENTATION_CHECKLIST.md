@@ -233,18 +233,18 @@ Last updated: 2026-11-19 (Phase 3 complete).
 
 | ID | Requirement | Pri | Phase | Status | Evidence |
 |---|---|---|---|---|---|
-| FR-PKG-001 | PyInstaller one-folder build of the app and the elevated helper | P0 | 18 | Planned | — |
-| FR-PKG-002 | Inno Setup per-user installer (no admin needed), Start menu shortcut, uninstaller that keeps user data unless chosen | P1 | 18 | Planned | — |
-| FR-PKG-003 | Data in `%LOCALAPPDATA%\JARVIS` for installed builds; models path configurable | P0 | 18 | Planned | — |
-| FR-PKG-004 | Version info, about dialog, third-party licenses file | P0 | 18 | Planned | — |
-| FR-PKG-005 | Smoke test script for the packaged build | P0 | 18 | Planned | — |
+| FR-PKG-001 | PyInstaller one-folder build of the app and the elevated helper | P0 | 18 | Implemented & tested | `packaging/jarvis.spec`: `jarvis.exe` + `jarvis-elevated.exe` + speech worker + Piper on one runtime (ADR-039); `scripts/smoke_test_build.py` passes on the built folder and the installed copy |
+| FR-PKG-002 | Inno Setup per-user installer (no admin needed), Start menu shortcut, uninstaller that keeps user data unless chosen | P1 | 18 | Implemented & tested | `packaging/installer.iss`: per-user, no admin, Start menu, optional desktop/start-with-Windows, read-only program files, uninstall asks before deleting data; `scripts/installer_test.py`: install 0.17.0 → upgrade to 1.0.0 → data kept → uninstall clean |
+| FR-PKG-003 | Data in `%LOCALAPPDATA%\JARVIS` for installed builds; models path configurable | P0 | 18 | Implemented & tested | `core/paths.py` installed mode; smoke test: data in `%LOCALAPPDATA%\JARVIS` (redirected to a temp folder), DB created and migrated; models path in Settings |
+| FR-PKG-004 | Version info, about dialog, third-party licenses file | P0 | 18 | Implemented & tested | Version 1.0.0 everywhere (`test_version.py`), exe version resources, About dialog (`test_about_dialog.py`), `THIRD_PARTY_LICENSES.md` + GPL/LGPL texts and source offer in `_internal\licenses` |
+| FR-PKG-005 | Smoke test script for the packaged build | P0 | 18 | Implemented & tested | `scripts/smoke_test_build.py` (layout, self-test in both data modes, helpers, real window + clean close); run by `scripts/build_release.ps1` |
 
 ## Non-functional requirements
 
 | ID | Requirement | Target | Status | Evidence |
 |---|---|---|---|---|
 | NFR-PERF-001 | GUI thread never blocks | No event-loop stall > 100 ms during inference, downloads, automation, STT | Implemented, not fully tested | Normal use 12–30 ms (streaming, transcription, `test_gui_stays_responsive_during_core_work`); soak burst workload worst 211 ms after the Phase 17 `procs.list` fix (was 1.4 s) - KI-054 |
-| NFR-PERF-002 | Cold start to usable main window | ≤ 3 s (excluding model load) | Implemented, not fully tested | **Missed**: 5.7 s launch → UI ready on a quiet machine (`tests/perf/test_startup.py`, Phase 17); was 1.4 s in Phase 2. KI-052, owner decision M17-06 |
+| NFR-PERF-002 | Cold start to usable main window | ≤ 3 s (excluding model load) | Implemented, not fully tested | Packaged v1.0: **3.5–3.6 s** launch → UI ready (UI build 0.9 s), first launch after install 7.5 s (antivirus scan); from source 4.3 s. Target 3 s not quite met (KI-052, owner decision) |
 | NFR-PERF-003 | Hotkey to floating window visible and focused | ≤ 300 ms when app is running | Implemented & tested | 30–48 ms hotkey → floating visible (`tests/perf/test_latency.py`, Phase 17) |
 | NFR-PERF-004 | Idle memory of JARVIS process (UI + core, no models) | ≤ 400 MB | Implemented & tested | 239 MB idle RSS of the full app (`tests/perf/test_startup.py`, Phase 17) |
 | NFR-PERF-005 | Idle CPU (no wake word) | < 1 % averaged over 60 s | Implemented & tested | 0.01 % over 60 s (`tests/perf/test_idle.py`, Phase 17) |

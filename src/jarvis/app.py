@@ -11,6 +11,7 @@ import json
 import logging
 import sys
 import threading
+from pathlib import Path
 
 from jarvis import __version__
 from jarvis.contracts.errors import JarvisError
@@ -31,6 +32,8 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--minimized", action="store_true", help="start in the system tray")
     p.add_argument("--version", action="version", version=f"JARVIS {__version__}")
     p.add_argument("--instance", default=None, help=argparse.SUPPRESS)  # tests only
+    # --selftest writes its JSON here too: a windowed packaged build has no console to print to
+    p.add_argument("--report", default=None, help=argparse.SUPPRESS)
     return p.parse_args(argv)
 
 
@@ -91,7 +94,13 @@ def main(argv: list[str] | None = None) -> int:
             from jarvis.selftest import run_selftest
 
             summary = runtime.call(run_selftest(services), timeout=60)
-            print(json.dumps(summary, indent=2))
+            summary["paths"] = {"mode": paths.mode, "root": str(paths.root),
+                                "resources": str(paths.resources)}  # fmt: skip
+            summary["version"] = __version__
+            text = json.dumps(summary, indent=2)
+            print(text)
+            if args.report:
+                Path(args.report).write_text(text, encoding="utf-8")
             exit_code = 0 if summary["ok"] else 1
         else:
             print("JARVIS core running headless. Press Ctrl+C to stop.", flush=True)

@@ -47,13 +47,36 @@ def _repolish(w: QWidget) -> None:
 
 
 class Label(QLabel):
+    """Text the user can select and copy.
+
+    Selection is switched on at the first press or right-click, not in the constructor: a
+    selectable QLabel builds its own text-editing control, ~7 ms each, and start-up creates
+    ~250 labels (1.8 s of a 3.9 s UI build, Phase 18 profile). The press that switches it on
+    is passed on, so click-drag selection and the Copy menu work as before."""
+
     def __init__(self, text: str = "", role: LabelRole = "body", parent: QWidget | None = None):
         super().__init__(text, parent)
+        self._lazy_select = True
         if role != "body":
             self.setProperty("role", role)
-        self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         if role in ("body", "secondary", "muted"):
             self.setWordWrap(True)
+
+    def setTextInteractionFlags(self, flags: Qt.TextInteractionFlag) -> None:
+        self._lazy_select = False  # set explicitly: the caller decides
+        super().setTextInteractionFlags(flags)
+
+    def _make_selectable(self) -> None:
+        if self._lazy_select:
+            self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+
+    def mousePressEvent(self, e) -> None:
+        self._make_selectable()
+        super().mousePressEvent(e)
+
+    def contextMenuEvent(self, e) -> None:
+        self._make_selectable()
+        super().contextMenuEvent(e)
 
     def set_role(self, role: LabelRole) -> None:
         self.setProperty("role", role)

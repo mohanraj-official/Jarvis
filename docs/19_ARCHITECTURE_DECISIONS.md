@@ -322,3 +322,18 @@ The core loop thread is now a daemon thread and aiosqlite's worker thread is mar
 - No new dependencies.
 - Heavy work never drains a low battery unasked, and chat stays responsive.
 - After a crash, the long jobs that matter continue from their checkpoints, and nothing changes files without being asked again.
+
+### ADR-039 Packaging: PyInstaller one folder, four programs on one runtime, per-user Inno Setup (Phase 18, 2026-11-20)
+**Context:** v1.0 must install without administrator rights, start quickly and keep helper processes (speech recognition, speech output, the elevated helper) working. From source, helpers run as `python -m …`; a packaged build has no Python command line.
+
+**Decision:**
+- PyInstaller one-folder build (faster start and fewer antivirus false alarms than one-file; no UPX). One spec builds `jarvis.exe` (windowed) and three console helpers (`jarvis-stt.exe`, `jarvis-piper.exe`, `jarvis-elevated.exe`, always started hidden) into one folder sharing `_internal\`.
+- `core/launch.py` is the only place that turns "run this helper module" into a command line: `python -m module` from source, the matching `.exe` when frozen. The elevated helper clears the DLL search path before importing anything.
+- Inno Setup per-user installer into `%LOCALAPPDATA%\Programs\JARVIS`; data stays in `%LOCALAPPDATA%\JARVIS`; uninstall asks before deleting data (default keep). No code signing (₹0): SHA-256 checksums published instead.
+- Models and external tools (Ollama, FFmpeg, Piper voices) are not bundled; the app's own pages install them with size and licence shown.
+- Start-up: pages are built on first use, labels become selectable on first click, Qt's one-time stylesheet and font work overlaps the service start.
+
+**Consequences:**
+- Dev-only `pyinstaller`; Inno Setup installed by the owner's approval. Release folder ~530 MB, installer ~170 MB.
+- Source and packaged builds start helpers the same way, so tests on source cover the packaged paths; `scripts/smoke_test_build.py` checks the built folder and the installed copy.
+- Cold start remains above the 3 s target (imports of pydantic, httpx, PySide6, numpy); compiling with Nuitka is the next option and needs its own ADR and the owner's approval (prompt 18 §8.8).

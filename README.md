@@ -2,7 +2,14 @@
 
 JARVIS is a single Windows desktop application that runs a local language model and carries out real, permission-controlled tasks on this laptop: answering questions, managing files and apps, browsing, remembering preferences, speaking and listening, helping with software projects, and processing media. It has no mandatory cost and runs offline after setup.
 
-> **Status: Phase 3 complete. The desktop app runs (`uv run python -m jarvis`) with a working local AI engine: Ollama + qwen3:4b-instruct (Balanced, ~12.7 tokens/s) and qwen3:1.7b (Fast, ~25 tokens/s), managed from the Models page. Chat arrives in Phase 4.** See [PROJECT_STATUS.md](PROJECT_STATUS.md).
+> **Status: v1.0.0.** All 18 phases are built: chat with a local model, tools for files, apps and the web with approvals and an audit log, memory, voice, screen understanding, a coding agent, image and media tools, specialist agents with plans, background tasks, security hardening, end-to-end tests and a Windows installer. Open items are listed in [PROJECT_STATUS.md](PROJECT_STATUS.md) and [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
+## Install (Windows 11, x64)
+1. Get `JARVIS-<version>-setup.exe` and check its SHA-256 against [RELEASE_NOTES.md](RELEASE_NOTES.md): `Get-FileHash .\JARVIS-<version>-setup.exe -Algorithm SHA256`.
+2. Run it: no administrator rights needed. It is not code-signed, so SmartScreen may ask: *More info* → *Run anyway*.
+3. Open JARVIS and follow its Models page to install Ollama and a model (free; size and licence shown first).
+
+Details, upgrade and uninstall: [docs/16_INSTALLATION_GUIDE.md](docs/16_INSTALLATION_GUIDE.md). From source: `uv sync` then `uv run python -m jarvis`.
 
 ## Target machine (audited 2026-11-18)
 Intel Core Ultra 5 322 (2P + 4LPE cores) · 16 GB shared RAM · Intel integrated graphics + NPU · no dedicated GPU · Windows 11 Home 26300. Details: [docs/05_HARDWARE_AUDIT.md](docs/05_HARDWARE_AUDIT.md).
@@ -14,7 +21,7 @@ Intel Core Ultra 5 322 (2P + 4LPE cores) · 16 GB shared RAM · Intel integrated
 Full analysis: [docs/06_FEASIBILITY_ASSESSMENT.md](docs/06_FEASIBILITY_ASSESSMENT.md).
 
 ## Stack
-Python 3.13 (uv) · PySide6 · Ollama · SQLite FTS5 · faster-whisper · Piper · openWakeWord · Playwright (Edge) · pywinauto · Windows OCR · FFmpeg · Pillow/ONNX Runtime · pytest · PyInstaller. Rationale and licenses: [docs/07_TECHNOLOGY_STACK.md](docs/07_TECHNOLOGY_STACK.md).
+Python 3.13 (uv) · PySide6 · Ollama · SQLite FTS5 · faster-whisper · Piper · openWakeWord · Playwright (Chrome, Edge fallback) · pywinauto · Windows OCR · FFmpeg · Pillow/ONNX Runtime · pytest · PyInstaller. Rationale and licenses: [docs/07_TECHNOLOGY_STACK.md](docs/07_TECHNOLOGY_STACK.md).
 
 ## Repository layout
 ```
@@ -25,7 +32,8 @@ JARVIS/
   src/       application package jarvis/ (from Phase 1)
   tests/     test suite (from Phase 1)
   config/    version-controlled defaults: permission policy, agents, command templates, model catalog
-  scripts/   dev and audit scripts
+  scripts/   dev, audit, soak and release scripts (build_release.ps1)
+  packaging/ PyInstaller spec, installer script, entry points
   assets/    icons, fonts (bundled, licensed)
   data/ logs/ models/   runtime folders (gitignored)
 ```
@@ -57,4 +65,4 @@ JARVIS/
 Commands understood by the workflow ([prompts/00_MASTER_ORCHESTRATION.md](prompts/00_MASTER_ORCHESTRATION.md)): `START NEXT MODULE`, `START MODULE <N>`, `TEST CURRENT MODULE`, `REVIEW PROJECT`, `RESUME PROJECT`.
 
 ## License
-Personal project; third-party licenses are listed in docs/07 and (from Phase 16) in `THIRD_PARTY_LICENSES.md`.
+Personal project; third-party licences are listed in `THIRD_PARTY_LICENSES.md` (also shown in the app under About JARVIS).

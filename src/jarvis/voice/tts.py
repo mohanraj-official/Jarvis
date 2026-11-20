@@ -15,7 +15,6 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
-import sys
 import wave
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -23,6 +22,7 @@ from pathlib import Path
 from typing import Protocol
 
 from jarvis.contracts.errors import ErrorCode, JarvisError
+from jarvis.core.launch import helper_argv
 from jarvis.core.procs import ProcessSupervisor
 
 log = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ class PiperTTS:
                  length_scale: float = 1.0, volume: float = 1.0) -> None:  # fmt: skip
         self.procs = procs
         self.model = model
-        self.python = python or sys.executable
+        self.python = python  # None: this installation's own Piper (core.launch)
         self.length_scale = length_scale
         self.volume = volume
         self._proc: asyncio.subprocess.Process | None = None
@@ -68,9 +68,9 @@ class PiperTTS:
             raise JarvisError.of(ErrorCode.UNAVAILABLE, "The Piper voice is not installed.")
         rate = self.rate
         proc = await self.procs.start_pipe(
-            [self.python, "-m", "piper", "-m", str(self.model), "--output-raw",
-             "--sentence-silence", "0.25", "--length-scale", f"{self.length_scale:.2f}",
-             "--volume", f"{self.volume:.2f}"],
+            helper_argv("piper", "-m", str(self.model), "--output-raw",
+                        "--sentence-silence", "0.25", "--length-scale", f"{self.length_scale:.2f}",
+                        "--volume", f"{self.volume:.2f}", python=self.python),
             env_overrides={"PYTHONIOENCODING": "utf-8"},
             priority="normal",
         )  # fmt: skip

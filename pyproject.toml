@@ -1,6 +1,6 @@
 [project]
 name = "jarvis"
-version = "0.17.0"
+version = "1.0.0"
 description = "JARVIS — local-first personal AI operating assistant for Windows"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -40,6 +40,8 @@ jarvis = "jarvis.app:main"
 [dependency-groups]
 dev = [
     "hypothesis>=6.100",
+    "pyinstaller==6.22.3",
+    "pyinstaller-hooks-contrib==2026.9",
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
     "pytest-cov>=6.0",

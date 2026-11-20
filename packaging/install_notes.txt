@@ -1,0 +1,15 @@
+JARVIS installs for your Windows user only (no administrator rights needed):
+
+  Program:  %LOCALAPPDATA%\Programs\JARVIS
+  Your data (chats, memories, settings, models): %LOCALAPPDATA%\JARVIS
+
+Before you start
+- The installer is not code-signed (that costs money). Windows SmartScreen may say
+  "Windows protected your PC": choose "More info", then "Run anyway" - but only after
+  checking the file's SHA-256 checksum against the one in RELEASE_NOTES.md:
+      Get-FileHash .\JARVIS-<version>-setup.exe -Algorithm SHA256
+- AI models are not included. After installing, open JARVIS: it shows how to install
+  Ollama (free) and which models to download on the Models page.
+- Optional tools (FFmpeg for audio/video) are offered by JARVIS when you first need them.
+
+Uninstalling keeps your data unless you choose to delete it.

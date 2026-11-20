@@ -32,6 +32,16 @@ EXTERNAL = [
     ),
     ("Git for Windows", "GPL-2.0", "pre-installed; separate process"),
     (
+        "PyInstaller bootloader (inside each JARVIS .exe)",
+        "GPL-2.0-or-later WITH Bootloader-exception",
+        "packaged build (Phase 18); the exception allows any licence for the built program",
+    ),
+    (
+        "Inno Setup 6.7.3 installer stub (inside the setup .exe)",
+        "Inno Setup License (free, commercial use allowed)",
+        "packaged build (Phase 18)",
+    ),
+    (
         "Google Chrome / Microsoft Edge",
         "proprietary (vendor terms)",
         "pre-installed; driven by Playwright",
@@ -188,7 +198,8 @@ def main() -> int:
         "",
         "Assessment:",
         "- **GPL programs (FFmpeg, Git)** run as separate processes and are not linked into JARVIS, so their licences do not extend to JARVIS's code. Redistributing them would require shipping their source offer; the installer (Phase 18) does not bundle them.",
-        "- **piper-tts (GPL-3.0)** is run only as a separate process (`python -m piper`), never imported (ADR in Phase 9).",
+        "- **piper-tts (GPL-3.0, with espeak-ng)** is run only as a separate process (`python -m piper`, or `jarvis-piper.exe` in the packaged build), never imported by JARVIS (ADR in Phase 9). **The v1.0 installer distributes it** (owner-approved, Phase 18) together with the GPL-3.0 text and a written source offer in the install folder's `_internal/licenses/` (`packaging/licenses/SOURCE_OFFER.txt`).",
+        "- **Packaged build:** PySide6/Qt (LGPL-3.0) ship as unmodified, replaceable DLLs with the LGPL-3.0 text; the PyInstaller bootloader's licence exception permits distributing JARVIS under its own terms.",
         "- **The \"Hey Jarvis\" wake-word models (CC BY-NC-SA 4.0)** allow personal, non-commercial use only. Wake word is off by default; any commercial use would need another model.",
         "- **LGPL / MPL packages** (e.g. PySide6 under LGPL-3.0, certifi/hypothesis under MPL-2.0) are used unmodified as dynamically loaded libraries; hypothesis is dev-only.",
         "",
