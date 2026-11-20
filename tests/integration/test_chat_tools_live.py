@@ -1,5 +1,5 @@
-"""The real Balanced model using tools (marker live_ollama): SC-05 and SC-03 on a temporary
-folder, with the real executor, permission engine, approvals (answered by a scripted user) and
+"""The real Balanced model using tools (marker live_ollama), routed by the Phase 14
+orchestrator: SC-05 and SC-03 on a temporary folder, with the real executor, permission engine, approvals (answered by a scripted user) and
 undo journal. Skips with a reason when Ollama or the model is missing, or memory is short."""
 
 from __future__ import annotations
@@ -88,6 +88,14 @@ async def live(paths: AppPaths, db: Database, tmp_path: Path):
     e.chat.tools = ToolLoop(executor, registry, e.sec)
     caps.set("system_agent", CapabilityStatus.AVAILABLE, "live test")
     caps.set("browser", CapabilityStatus.AVAILABLE, "live test")
+    # Phase 14: the scenarios run through the orchestrator exactly as in the app
+    from test_orchestrator import all_tool_names
+
+    from jarvis.services import build_orchestrator
+
+    e.orc = build_orchestrator(paths, registry, e.chat, models, e.tasks, e.bus, e.sec, caps, store,
+                               known_tools=all_tool_names())  # fmt: skip
+    e.chat.orchestrator = e.orc
     await e.chat.start()
     await models.refresh()
     e.steps = []
@@ -197,3 +205,22 @@ async def test_live_sc06_search_the_web_and_summarise(live) -> None:
     # After reading search results (untrusted), further network calls in the turn are asked
     # too: an injected page must not be able to send data out in a search query.
     assert all(r["tool"] in ("web.open", "web.click", "web.search") for r in live.requests)
+
+
+async def test_live_planner_plans_multi_agent_requests(live) -> None:
+    """Phase 14: the real model writes a valid plan for two-agent requests (no tools run)."""
+    cases = [
+        (f"Search the web for the latest PySide6 release and then save a summary to {live.home}\notes.txt",
+         ["research", "files"]),
+        (f"Organise the files in {live.home} by type and then open that folder in Explorer", ["files", "system"]),
+    ]  # fmt: skip
+    for text, agents in cases:
+        msg, secs = await ask(live, text)
+        print(f"\nPLAN ({secs:.1f} s): {msg.content}")
+        assert "plan" in msg.metadata, msg.content
+        steps = msg.metadata["plan"]["steps"]
+        assert [s["agent_id"] for s in steps][: len(agents)] == agents or set(agents) <= {
+            s["agent_id"] for s in steps
+        }
+        assert msg.metadata["plan_state"]["status"] == "proposed"
+        assert not live.requests  # nothing was asked or run

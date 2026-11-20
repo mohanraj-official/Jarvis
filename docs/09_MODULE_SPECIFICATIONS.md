@@ -466,6 +466,11 @@ class Agent:
 class Planner: async def plan(self, goal: str, ctx: RunContext) -> Plan
 ```
 Loop: decide → (plan approval) → step: tool call(s) → observe → verify → next; limits: `max_steps` (default 8), `max_tool_calls` (16), wall-clock (10 min), repeated-call detection.
+**Implemented (Phase 14, ADR-037):**
+- `agents/{registry,router,planner,base,orchestrator,verifier,limits,trace}.py` and `config/agents.toml` (9 agents).
+- Chat turns are routed by `Orchestrator.decide()` and run in the chosen agent's scope.
+- Multi-agent requests produce a plan card; `run_plan` / `step_action` / `cancel` drive the run.
+- Traces are task events, viewed on the Agents page or from the plan card.
 **Covers:** FR-ORC-001…007.
 
 ---

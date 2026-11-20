@@ -131,6 +131,20 @@ class ToolExecutor:
                     raise JarvisError(
                         _error(ErrorCode.UNAVAILABLE, f"{spec.title} is unavailable: {detail}")
                     )
+            if ctx.allowed_tools is not None and spec.name not in ctx.allowed_tools:
+                decision = "denied_policy"
+                raise JarvisError(_error(
+                    ErrorCode.POLICY_VIOLATION,
+                    f"The {ctx.agent_id} agent may not use {spec.name}.",
+                    "Only the tools in its allowlist (config/agents.toml) are available to it.",
+                ))  # fmt: skip
+            if ctx.max_level is not None and spec.level > ctx.max_level:
+                decision = "denied_policy"
+                raise JarvisError(_error(
+                    ErrorCode.POLICY_VIOLATION,
+                    f"{spec.title} needs level {int(spec.level)}; the {ctx.agent_id} agent "
+                    f"is limited to level {int(ctx.max_level)}.",
+                ))  # fmt: skip
             if self.running_elevated and spec.level >= PermissionLevel.NORMAL:
                 raise JarvisError(_error(
                     ErrorCode.POLICY_VIOLATION,

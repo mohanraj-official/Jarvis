@@ -209,13 +209,13 @@ Last updated: 2026-11-19 (Phase 3 complete).
 
 | ID | Requirement | Pri | Phase | Status | Evidence |
 |---|---|---|---|---|---|
-| FR-ORC-001 | Agent definitions in `config/agents.toml` (id, role, allowed tools, max level, model profile, step limit) | P0 | 14 | Planned | — |
-| FR-ORC-002 | Main Assistant routes requests: answer directly, call tools, or delegate to a specialist agent | P0 | 14 | Planned | — |
-| FR-ORC-003 | Planner produces explicit step plans shown to user before multi-step execution | P0 | 14 | Planned | — |
-| FR-ORC-004 | Agents can only call tools via ToolExecutor with their allowlist ∩ user policy | P0 | 14 | Planned | — |
-| FR-ORC-005 | Step verification and bounded retries; max steps; loop detection | P0 | 14 | Planned | — |
-| FR-ORC-006 | Agents page: list agents, enable/disable, view runs and traces | P1 | 14 | Planned | — |
-| FR-ORC-007 | Shared run context and hand-off messages between agents recorded in task events | P1 | 14 | Planned | — |
+| FR-ORC-001 | Agent definitions in `config/agents.toml` (id, role, allowed tools, max level, model profile, step limit) | P0 | 14 | Implemented & tested | `config/agents.toml` (9 agents) + `agents/registry.py`; validated at start-up (`test_invalid_config_stops_start_up`, `test_shipped_config_loads`) |
+| FR-ORC-002 | Main Assistant routes requests: answer directly, call tools, or delegate to a specialist agent | P0 | 14 | Implemented & tested | keyword routing to agents (95.6 % on 68 cases, `scripts/eval_routing.py`); answer / tools / specialist / plan; optional LLM router (78.1 %); ADR-037 |
+| FR-ORC-003 | Planner produces explicit step plans shown to user before multi-step execution | P0 | 14 | Implemented & tested | `agents/planner.py` + plan card (Run / Edit / Cancel); nothing runs before Run (`test_plan_is_shown_and_nothing_runs_before_run`); live qwen3:4b plans in 39–46 s |
+| FR-ORC-004 | Agents can only call tools via ToolExecutor with their allowlist ∩ user policy | P0 | 14 | Implemented & tested | allowlist ∩ policy ∩ capability, enforced by the executor (`allowed_tools`, `max_level`); `tests/security/test_agent_permissions.py` (86); SC-19 through the orchestrator |
+| FR-ORC-005 | Step verification and bounded retries; max steps; loop detection | P0 | 14 | Implemented & tested | `agents/verifier.py` (deterministic checks, LLM last), retries ≤ 2, limits, loop detection (same call 3×, 3 idle steps); unit + integration tests |
+| FR-ORC-006 | Agents page: list agents, enable/disable, view runs and traces | P1 | 14 | Implemented & tested | Agents page (status + reason, tools, switch, routing/planner settings, recent runs, trace viewer); `tests/ui/test_agents_ui.py` |
+| FR-ORC-007 | Shared run context and hand-off messages between agents recorded in task events | P1 | 14 | Implemented & tested | hand-off context with trust labels; route/plan/handoff/tool/verify/limit events per task (`agents/trace.py`); `test_plan_runs_steps_with_handoff_verification_and_trace` |
 
 ## TSK — Background tasks (core Phase 1, full Phase 15)
 

@@ -212,6 +212,14 @@ class DevSettings(_Section):
     max_read_lines: int = Field(default=400, ge=50, le=2000)
 
 
+class AgentSettings(_Section):
+    """Multi-agent orchestration (Phase 14, ADR-037)."""
+
+    router: Literal["keywords", "llm"] = "keywords"  # see docs/06 §0.7 (measured)
+    planner: bool = True  # multi-agent requests become a plan card the user runs
+    disabled: list[str] = Field(default_factory=list)  # agents turned off on the Agents page
+
+
 class Settings(_Section):
     version: int = SETTINGS_VERSION
     general: GeneralSettings = Field(default_factory=GeneralSettings)
@@ -228,6 +236,7 @@ class Settings(_Section):
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
     vision: VisionSettings = Field(default_factory=VisionSettings)
     dev: DevSettings = Field(default_factory=DevSettings)
+    agents: AgentSettings = Field(default_factory=AgentSettings)
 
 
 Listener = Callable[[Settings, set[str]], None]

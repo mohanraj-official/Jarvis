@@ -19,6 +19,9 @@ EXECUTOR = SRC / "tools" / "executor.py"
 NOT_TOOLS = {"_procs", "procs", "subprocess"}
 # onnxruntime InferenceSession objects (voice VAD and wake word): model inference, not tools.
 NOT_TOOLS |= {"session", "mel_sess", "emb_sess", "ww_sess"}
+# agents.base.Agent.run (M14): an agent is not a tool; it reaches tools only through ToolLoop and
+# the executor (checked by test_agent_tool_calls_go_through_the_executor below).
+NOT_TOOLS |= {"agent"}
 
 
 def _receiver(node: ast.AST) -> str:
@@ -130,3 +133,15 @@ def test_no_control_characters_in_source() -> None:
         if bad.search(p.read_text(encoding="utf-8"))
     ]
     assert not offenders, offenders
+
+
+def test_agent_tool_calls_go_through_the_executor() -> None:
+    """The agent and orchestrator modules never call ``executor.execute`` or a tool directly;
+    their only path to a tool is ``ToolLoop.execute_call`` (agents/single_loop.py)."""
+    for name in ("base.py", "orchestrator.py", "planner.py", "verifier.py"):
+        tree = ast.parse((SRC / "agents" / name).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                assert node.func.attr != "execute", (
+                    f"agents/{name}:{node.lineno} calls execute directly"
+                )

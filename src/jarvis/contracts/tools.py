@@ -128,6 +128,10 @@ class ExecutionContext:
     cancel: Any = None  # jarvis.tasks.cancel.CancelToken (contracts may not import tasks)
     progress: Callable[[float | None, str | None], None] = _no_progress
     pause_point: Callable[[], Awaitable[None]] | None = None  # batches await it between items
+    # Agent scope (Phase 14, docs/11 §4.2): set by the orchestrator; the executor refuses tools
+    # outside it, whatever the policy says.
+    allowed_tools: frozenset[str] | None = None
+    max_level: PermissionLevel | None = None
 
 
 class ToolCall(BaseModel):

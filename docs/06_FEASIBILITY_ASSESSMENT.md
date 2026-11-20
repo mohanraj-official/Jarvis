@@ -71,6 +71,15 @@ Measured on this laptop (CPU only, 4 threads):
 | qwen3-vl:2b (Ollama's default tag = thinking variant) | thinks silently even with `think: false`; 14 s per image for 200 tokens, empty answers with short limits → replaced by the instruct variant (ADR-033) |
 | Accuracy on fixtures | read "ModuleNotFoundError: No module named 'pandas'", the invoice total 586.00 INR and who it is billed to, and described a drawing correctly |
 
+### 0.7 Orchestration (Phase 14, 2026-11-20)
+| Measurement | Result |
+|---|---|
+| Keyword routing, 68 fixed requests (final) | 95.6 % correct (64-request first set: 93.8 %), about 0.1 ms per request |
+| LLM routing, qwen3:4b-instruct (64-request set) | 78.1 %, median 1.8 s per request |
+| LLM routing, qwen3:1.7b, thinking off (64-request set) | 53.1 %, median 1.4 s (thinking on: 17.2 %, 8.4 s) |
+| Planner (qwen3:4b-instruct), two-agent request → validated plan | 39.4–45.8 s |
+| Live tool turns through the orchestrator (SC-05 / SC-03 / SC-06 / plain) | 49.7 s / 59.5 s / 53.1 s / 3.3 s (Phase 6 baseline: same range, LIM-24) |
+
 ### 0.6 Audio and video (Phase 13, 2026-11-19)
 | Measurement | Result |
 |---|---|

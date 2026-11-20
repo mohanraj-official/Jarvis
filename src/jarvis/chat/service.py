@@ -20,7 +20,8 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 
-from jarvis.agents.single_loop import MAX_STEPS, ToolLoop, TurnState, tool_schema
+from jarvis.agents.single_loop import MAX_CALLS, MAX_STEPS, ToolLoop, TurnState, tool_schema
+from jarvis.agents.trace import Trace
 from jarvis.brain.model_manager import ModelManager
 from jarvis.brain.tokens import CHARS_PER_TOKEN
 from jarvis.chat.attachments import read_attachment
@@ -122,6 +123,7 @@ class ConversationService:
         self.store = store
         self.capabilities = capabilities
         self.tools: ToolLoop | None = None  # set by services once the tool engine is ready
+        self.orchestrator = None  # agents.Orchestrator (Phase 14), set by services
         self.memory: MemoryService | None = None  # set by services (Phase 8)
         self.vision: VisionService | None = None  # set by services (Phase 10)
         # conversation id -> memories saved by an explicit "remember …" (shown in the answer)
@@ -355,19 +357,48 @@ class ConversationService:
                 messages = list(built.messages)
                 suggested: list[str] = []
                 specs = []
+                scope = None
+                trace = Trace(ctx)
                 profile = conv.profile  # type: ignore[assignment]
                 if (
                     self.tools is not None
                     and user_text
                     and await self.models.supports_tools(profile)
                 ):
-                    specs = self.tools.select(user_text)
+                    if self.orchestrator is not None:
+                        route = await self.orchestrator.decide(user_text)
+                        trace.add("route", agent=route.agent, agents=route.agents,
+                                  groups=route.groups, plan=route.needs_plan)  # fmt: skip
+                        if route.needs_plan and self.orchestrator.planning_enabled:
+                            return await self._plan_turn(
+                                cid, aid, conv, user_text, route, trace, ctx
+                            )
+                        scope = self.orchestrator.scope_for_turn(route)
+                        specs = scope.specs
+                        if scope.agent_id != "main":
+                            trace.add(
+                                "handoff",
+                                to=scope.agent_id,
+                                step=None,
+                                context_items=0,
+                                untrusted=False,
+                            )
+                    else:
+                        specs = self.tools.select(user_text)
                     if saved_now:  # already saved: no memory tools, so no duplicate suggestion
                         specs = [s for s in specs if not s.name.startswith("memory.")]
                 if specs:
                     messages.insert(1, await self.tools.system_note())
                 schemas = [tool_schema(s) for s in specs]
-                state = TurnState(user_text)
+                state = TurnState(user_text, trace=trace)
+                if scope is not None:
+                    state.agent_id = scope.agent_id
+                    state.allowed_tools = frozenset(
+                        s.name for s in specs
+                    )  # exactly what is offered
+                    state.max_level = scope.max_level
+                    state.max_steps = min(scope.max_steps, MAX_STEPS)
+                    state.max_calls = min(scope.max_calls, MAX_CALLS)
                 options = {
                     "temperature": self.settings.temperature,
                     "num_predict": self.settings.max_answer_tokens,
@@ -411,7 +442,6 @@ class ConversationService:
                             usage, done_reason = chunk.usage, chunk.done_reason
                     if not tool_calls or not schemas or self.tools is None:
                         break
-                    state.steps += 1
                     messages.append(
                         ChatMessage(
                             role="assistant", content="".join(step_parts), tool_calls=tool_calls
@@ -428,7 +458,9 @@ class ConversationService:
                             sid = (result.output or {}).get("suggestion_id")
                             if sid:
                                 suggested.append(sid)
-                    if state.steps >= MAX_STEPS or state.calls_left <= 0:
+                    state.end_step()
+                    if state.stop_reason:
+                        trace.add("limit", agent=state.agent_id, reason=state.stop_reason)
                         messages.append(ToolLoop.limit_message(state))
                         schemas = []  # the final step answers without tools
                     if parts and not "".join(parts).endswith("\n"):
@@ -598,6 +630,39 @@ class ConversationService:
                 content_length=sum(map(len, parts)),
             ),
         )
+
+    async def _plan_turn(
+        self, cid: str, aid: str, conv, user_text: str, route, trace, ctx
+    ) -> dict[str, Any]:
+        """A multi-agent request: write a plan and show it; nothing runs until the user presses
+        Run on the plan card (FR-ORC-003)."""
+        ctx.progress(None, "Planning")
+        started = time.perf_counter()
+        plan, problems = await self.orchestrator.make_plan(user_text, route, trace)
+        meta: dict[str, Any] = {
+            "profile": conv.profile,
+            "first_token_ms": round((time.perf_counter() - started) * 1000),
+        }
+        if plan is None:
+            content = (
+                "I could not make a reliable plan for that. Could you ask for one part first, "
+                "or split it into separate requests?"
+            )
+            meta["plan_problems"] = problems
+        else:
+            content = self.orchestrator.plan_text(plan)
+            meta["plan"] = plan.model_dump(mode="json")
+            meta["plan_state"] = {
+                "status": "proposed",
+                "steps": {s.id: {"status": "pending"} for s in plan.steps},
+            }
+        self._emit_delta(cid, aid, [content], [content])
+        await self.repo.finish_message(
+            aid, content=content, status="complete", model=None, metadata=meta
+        )
+        await self.repo.touch(cid)
+        await self._publish_completed(cid, aid)
+        return {"message_id": aid, "plan": plan is not None}
 
     async def _publish_completed(self, cid: str, aid: str) -> None:
         msg = await self.repo.get_message(aid)

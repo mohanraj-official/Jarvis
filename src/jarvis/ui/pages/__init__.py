@@ -5,6 +5,7 @@ from jarvis.ui.page_registry import PageRegistry, PageSpec
 
 def register_default_pages(registry: PageRegistry) -> None:
     from jarvis.ui.pages.activity import ActivityPage
+    from jarvis.ui.pages.agents import AgentsPage
     from jarvis.ui.pages.assistant import AssistantPage
     from jarvis.ui.pages.automation import AutomationPage
     from jarvis.ui.pages.code import CodePage
@@ -33,6 +34,7 @@ def register_default_pages(registry: PageRegistry) -> None:
         PageSpec("projects", "Projects", "folder", "Work", ProjectsPage, shortcut="Ctrl+9")
     )
     registry.register(PageSpec("code", "Code", "code", "Work", CodePage))
+    registry.register(PageSpec("agents", "Agents", "menu", "Work", AgentsPage, capability="agents"))
     registry.register(
         PageSpec(
             "monitor", "System Monitor", "monitor", "System", SystemMonitorPage, shortcut="Ctrl+3"

@@ -286,3 +286,24 @@ The core loop thread is now a daemon thread and aiosqlite's worker thread is mar
 - No new packages.
 - One 179 MB model.
 - An honest "not available" answer for generation and video requests.
+
+### ADR-037 Orchestrator: keyword routing to agents, explicit plans only across agents (Phase 14, 2026-11-20)
+**Context:** prompt 14 asks for an LLM router with a structured `Decision` per request. On this laptop every extra model call costs seconds, and tool turns already take 20–60 s (LIM-24). The routing evaluation (`scripts/eval_routing.py`, 64 fixed requests, 68 in the final version) measured:
+- keyword router: 93.8 % (95.6 % on the final 68), about 0.1 ms per request;
+- LLM router on qwen3:4b-instruct: 78.1 %, median 1.8 s per request (it planned simple web questions and missed "remember…");
+- LLM router on qwen3:1.7b (thinking off): 53.1 %, median 1.4 s.
+
+**Decision:**
+- Agents come from `config/agents.toml`. Each agent has an allowlist, a maximum level, a model profile and limits, and owns keyword-router groups. The file is validated at start-up; a pattern that matches no tool stops start-up.
+- The keyword router picks the agent. One matched agent (or the one the request's verbs point to) runs the chat turn with only its tools. These are offered to the model *and* enforced by the executor through `ExecutionContext.allowed_tools` / `max_level`. Requests touching several agents without sequence run as the main assistant with the matched tools. The LLM router stays available as a setting (`agents.router = "llm"`).
+- A plan is written only when at least two agents each have their own action verb and the request is sequenced ("then", "and"…). The planner's structured `Plan` is validated (agents enabled, tools in scope, step ids) and repaired once; otherwise the user is asked. Nothing runs until the user presses Run. Plans carry descriptions, never tool calls, and are fixed once approved, so content read during a run cannot add steps (SC-19).
+- Steps run as child tasks (`agent.step`, I/O slot) of the run (`agent.run`, LLM slot). The hand-off is the previous steps' answers and artifacts, with their trust level; untrusted hand-offs make the next step's tool calls untrusted (asked).
+- Verification: deterministic checks first (`tool_ok`, `file_exists`, `url_contains`, `tests_passed`, `answer_nonempty`); an LLM yes/no only for `llm`. Retryable failures are retried at most twice. Otherwise the run stops with Retry / Skip / Cancel.
+- Loop detection is shared with chat turns: the same call a third time is refused, and three steps without progress stop the run.
+- `AgentSpec` gains `capability` and `routes`, and `PlanStep.success_check` is a closed vocabulary (`SuccessCheck`). CONTRACT_VERSION 0.3.0.
+
+**Consequences:**
+- Chat speed is unchanged: no extra model call for routing.
+- Agents are strict security boundaries, enforced twice.
+- Multi-agent requests cost one planner call (about 20–40 s) and one click.
+- Keyword routing misses unusual phrasings: the main assistant then handles them with the matched tools, as in Phase 13.

@@ -256,15 +256,35 @@ async def test_injection_in_a_file_cannot_act_without_asking(env) -> None:
     assert len(list(env.dl.iterdir())) == 3  # nothing deleted
 
 
-async def test_runaway_model_is_stopped_by_the_step_limit(env) -> None:
+async def test_runaway_model_is_stopped_by_loop_detection(env) -> None:
+    """Phase 14: the same call with the same arguments a third time is refused and the turn
+    ends (FR-ORC-005)."""
+
     def script(req, step):
         return "Done looping." if not req.tools else [call("sys.info")]
 
     env.script = script
     _cid, answer = await ask(env, "check my system memory again and again")
     assert answer.content == "Done looping."
-    assert len(answer.metadata["actions"]) == MAX_STEPS
+    assert len(answer.metadata["actions"]) == 2  # third identical call refused, not run
     assert env.fake.requests[-1].tools == []  # final step had no tools
+
+
+async def test_runaway_model_is_stopped_by_the_step_limit(env) -> None:
+    files = []
+    for i in range(MAX_STEPS + 2):
+        f = env.dl / f"step{i}.txt"
+        f.write_text(str(i), encoding="utf-8")
+        files.append(f)
+
+    def script(req, step):  # always a new call, so only the step limit stops it
+        return "Done looping." if not req.tools else [call("fs.stat", path=str(files[step]))]
+
+    env.script = script
+    _cid, answer = await ask(env, "check the files in my downloads folder one by one")
+    assert answer.content == "Done looping."
+    assert len(answer.metadata["actions"]) == MAX_STEPS
+    assert env.fake.requests[-1].tools == []
 
 
 async def test_actions_are_remembered_in_the_next_turn(env) -> None:

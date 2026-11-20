@@ -268,6 +268,26 @@ class TaskManager:
             await self._queue.join()
         return await self.repo.events(task_id)
 
+    async def children(self, task_id: str) -> list[TaskSnapshot]:
+        """Child tasks (live ones first-hand, finished ones from the database)."""
+        live = {e.snap.id: e.snap for e in self._entries.values() if e.snap.parent_id == task_id}
+        if self.repo is not None:
+            if self._queue is not None:
+                await self._queue.join()
+            for snap in await self.repo.children(task_id):
+                live.setdefault(snap.id, snap)
+        return sorted(live.values(), key=lambda s: s.created_at)
+
+    async def recent(self, kinds: set[str], limit: int = 50) -> list[TaskSnapshot]:
+        """Latest tasks of these kinds (live state wins over the database copy)."""
+        if self.repo is None:
+            snaps = [e.snap for e in self._entries.values() if e.snap.kind in kinds]
+            return sorted(snaps, key=lambda s: s.created_at, reverse=True)[:limit]
+        if self._queue is not None:
+            await self._queue.join()
+        rows = await self.repo.recent(kinds, limit)
+        return [self.get(s.id) or s for s in rows]
+
     async def flush(self) -> None:
         """Wait until all pending persistence writes are done (tests, shutdown)."""
         if self._queue is not None:

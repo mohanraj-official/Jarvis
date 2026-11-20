@@ -1,20 +1,21 @@
 # Next Step
 
-## Phase 14: Multi-agent orchestration
-Prompt: [prompts/14_AGENT_ORCHESTRATION.md](prompts/14_AGENT_ORCHESTRATION.md)
+## Phase 15: Background task manager and notifications
+Prompt: [prompts/15_BACKGROUND_TASK_MANAGER.md](prompts/15_BACKGROUND_TASK_MANAGER.md)
 
 ### Goal
-Replace the interim single-agent tool loop with a tested orchestrator:
-- agent definitions (`config/agents.toml`), only for completed modules;
-- a main assistant that answers, calls tools, delegates, plans or asks you;
-- visible plans for multi-step work, step verification, bounded retries and loop detection;
-- strict permission intersection (an agent never gets more rights than you gave);
-- run traces and an Agents page.
+Complete the task system started in Phase 1:
+- a persistent priority queue with resource-aware scheduling (RAM and battery policy);
+- pause and resume, checkpoint-based resume after a restart, retry;
+- the full Tasks page;
+- Windows notifications with actions;
+- task history retention;
+- a resource monitor on the System Monitor page.
 
 ### Prerequisites
-- [x] Phases 1–13 completed; `scripts\check.ps1` passes.
-- [ ] Routing baseline (`scripts/eval_routing.py`) extended to at least 60 cases during the phase.
-- No downloads expected (custom orchestrator, ADR-007). Any model change would be asked first.
+- [x] Phases 1–14 completed; `scripts\check.ps1` passes.
+- [ ] Inventory of all task kinds (now including `agent.run` / `agent.step`) and their pausable/resumable flags.
+- No downloads expected.
 
 ### How to start
 Say **START NEXT MODULE**.

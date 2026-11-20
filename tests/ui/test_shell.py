@@ -26,6 +26,7 @@ def test_window_shows_only_implemented_pages(desktop, qtbot) -> None:
         "memory",
         "projects",
         "code",
+        "agents",
         "monitor",
         "voice",
         "models",

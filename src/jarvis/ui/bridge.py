@@ -55,6 +55,7 @@ class CoreBridge(QObject):
         self._completed.connect(self._deliver)
         self._unsubscribe = bus.subscribe("*", self._forward)  # runs on the core thread
         self._slow: set[concurrent.futures.Future[Any]] = set()
+        self._closed = False
 
     # core thread
     def _forward(self, event: Event) -> None:
@@ -102,6 +103,9 @@ class CoreBridge(QObject):
     def _deliver(
         self, on_done: OnDone | None, on_error: OnError | None, result: Any, error: ErrorInfo | None
     ) -> None:
+        if self._closed:  # shutting down: the widgets the callbacks touch may be gone
+            log.debug("core call result dropped (bridge closed)")
+            return
         if self._slow:
             self._slow = {f for f in self._slow if not f.done()}
             if not self._slow:
@@ -120,4 +124,5 @@ class CoreBridge(QObject):
             log.exception("bridge callback failed")
 
     def close(self) -> None:
+        self._closed = True
         self._unsubscribe()

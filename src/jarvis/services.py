@@ -11,6 +11,9 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
+from jarvis.agents.orchestrator import Orchestrator
+from jarvis.agents.registry import AgentRegistry, load_agents
+from jarvis.agents.router import GROUPS
 from jarvis.agents.single_loop import ToolLoop
 from jarvis.brain.catalog import load_catalog
 from jarvis.brain.model_manager import ModelManager
@@ -88,6 +91,7 @@ class Services:
     migration: migrate.MigrationReport
     interrupted_tasks: list[str]
     media: MediaService | None = None
+    agents: Orchestrator | None = None
 
     async def close(self) -> None:
         """Ordered, time-bounded shutdown: tasks → child processes → database.
@@ -283,6 +287,10 @@ async def build_services(
         security.loaded.error or f"{len(registry)} tools, all through the permission engine.",
     )
     chat.tools = ToolLoop(executor, registry, security)
+    orchestrator = build_orchestrator(
+        paths, registry, chat, models, tasks, bus, security, capabilities, store
+    )
+    chat.orchestrator = orchestrator
     dev.executor = executor
     capabilities.set(
         "system_agent",
@@ -314,6 +322,49 @@ async def build_services(
         dev=dev,
         image_assets=image_assets,
         media=media,
+        agents=orchestrator,
         migration=report,
         interrupted_tasks=interrupted,
     )
+
+
+def build_orchestrator(
+    paths,
+    registry,
+    chat,
+    models,
+    tasks,
+    bus,
+    security,
+    capabilities,
+    store,
+    known_tools: set[str] | None = None,
+) -> Orchestrator:
+    """Agents from config/agents.toml (Phase 14). An invalid file stops start-up: a typo would
+    otherwise silently change what an agent may do."""
+    specs = registry.specs()
+    names = known_tools if known_tools is not None else {s.name for s in specs}
+    agent_specs = load_agents(paths.config / "agents.toml", names, set(GROUPS))
+
+    def capability_usable(cap_id: str) -> tuple[bool, str]:
+        cap = capabilities.get(cap_id)
+        return (cap is not None and cap.usable, cap.detail if cap else f"{cap_id} is not set up")
+
+    def policy_allows(name: str) -> bool:
+        rule = security.loaded.rule_for(name)
+        return rule is not None and rule[1].default != "deny"
+
+    agents = AgentRegistry(
+        agent_specs, tool_levels={s.name: s.level for s in specs if s.llm_visible},
+        tool_capability={s.name: s.capability for s in specs}, policy_allows=policy_allows,
+        capability_usable=capability_usable,
+    )  # fmt: skip
+    orchestrator = Orchestrator(agents, chat.tools, models, tasks, bus, security, chat.repo, store)
+    enabled = [a.spec.name for a in agents.all_status() if a.enabled and a.spec.id != "main"]
+    capabilities.set(
+        "agents",
+        CapabilityStatus.AVAILABLE,
+        f"{len(enabled)} specialist agents ({', '.join(enabled)}); multi-step requests are planned "
+        "and shown before anything runs.",
+    )
+    return orchestrator

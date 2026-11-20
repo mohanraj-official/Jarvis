@@ -1,5 +1,8 @@
-"""Single-agent tool loop for chat (prompt 06 §8.9; replaced/wrapped by the orchestrator in
-Phase 14).
+"""Tool loop shared by chat turns and agent runs (prompt 06 §8.9, Phase 14).
+
+Phase 14 adds the agent scope (allowlist and level, enforced again by the executor), loop
+detection (same call 3×, no progress for 3 steps), retries of retryable errors (≤ 2 per call)
+and trace events. The orchestrator decides which agent's scope applies.
 
 ConversationService streams each model step; when the model asks for tools, this loop runs
 them through the ToolExecutor (validation, policy, approval, audit; no shortcuts) and returns
@@ -17,10 +20,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from jarvis.agents.limits import MAX_RETRIES, LoopDetector
 from jarvis.agents.router import route
+from jarvis.agents.trace import Trace
 from jarvis.chat.attachments import wrap_untrusted
+from jarvis.contracts.errors import ErrorCode, ErrorInfo
 from jarvis.contracts.llm import ChatMessage, ToolFunctionCall
-from jarvis.contracts.tools import ExecutionContext, ToolCall, ToolResult, ToolSpec, TrustLevel
+from jarvis.contracts.tools import (
+    ExecutionContext,
+    PermissionLevel,
+    ToolCall,
+    ToolResult,
+    ToolSpec,
+    TrustLevel,
+)
 from jarvis.security.origin import TurnOrigin
 
 PROMPT_FILE = Path(__file__).resolve().parent / "prompts" / "system_tools.md"
@@ -61,7 +74,8 @@ def tool_schema(spec: ToolSpec) -> dict[str, Any]:
 
 @dataclass
 class TurnState:
-    """Per-turn bookkeeping: trust origin, counts and the actions shown in the chat."""
+    """Per-run bookkeeping: trust origin, scope, limits, loop detection, the actions shown in
+    the chat, and the trace."""
 
     user_text: str
     origin: TurnOrigin = field(default_factory=TurnOrigin)
@@ -69,10 +83,35 @@ class TurnState:
     calls: int = 0
     actions: list[dict[str, Any]] = field(default_factory=list)
     sources: list[str] = field(default_factory=list)  # web pages consulted (SC-06)
+    agent_id: str = "main"
+    allowed_tools: frozenset[str] | None = None
+    max_level: PermissionLevel | None = None
+    max_steps: int = MAX_STEPS
+    max_calls: int = MAX_CALLS
+    loops: LoopDetector = field(default_factory=LoopDetector)
+    trace: Trace = field(default_factory=Trace)
+    step_progress: bool = False  # this step produced a new successful call
+    calls_made: list[ToolCall] = field(default_factory=list)
+    results: list[ToolResult] = field(default_factory=list)
 
     @property
     def calls_left(self) -> int:
-        return MAX_CALLS - self.calls
+        return self.max_calls - self.calls
+
+    def end_step(self) -> None:
+        self.steps += 1
+        self.loops.end_step(self.step_progress)
+        self.step_progress = False
+
+    @property
+    def stop_reason(self) -> str | None:
+        if self.loops.stuck:
+            return self.loops.reason
+        if self.steps >= self.max_steps:
+            return f"{self.max_steps} steps"
+        if self.calls_left <= 0:
+            return f"{self.max_calls} tool calls"
+        return None
 
 
 class ToolLoop:
@@ -103,18 +142,43 @@ class ToolLoop:
 
     # -- running calls ----------------------------------------------------------------------------
     async def execute_call(
-        self, tc: ToolFunctionCall, state: TurnState, cid: str, task_id: str | None
+        self, tc: ToolFunctionCall, state: TurnState, cid: str | None, task_id: str | None
     ) -> ToolResult:
         state.calls += 1
-        ctx = ExecutionContext(
-            agent_id="assistant",
-            origin=state.origin.level,
-            conversation_id=cid,
-            task_id=task_id,
-            user_intent=state.user_text[:500],
-            untrusted_sources=list(state.origin.sources),
-        )
-        result = await self.executor.execute(ToolCall(tool=tc.name, args=dict(tc.arguments)), ctx)
+        args = dict(tc.arguments)
+        if state.loops.would_repeat(tc.name, args):
+            state.loops.record_call(tc.name, args)
+            state.trace.add("limit", agent=state.agent_id, reason=state.loops.reason)
+            return ToolResult(call_id="", tool=tc.name, status="error", error=ErrorInfo(
+                code=ErrorCode.RESOURCE_LIMIT,
+                message=f"Stopped: {tc.name} was already called twice with the same arguments.",
+            ))  # fmt: skip
+        new = state.loops.record_call(tc.name, args)
+        state.trace.add("tool.call", agent=state.agent_id, tool=tc.name, args=args)
+        for attempt in range(MAX_RETRIES + 1):
+            ctx = ExecutionContext(
+                agent_id="assistant" if state.agent_id == "main" else state.agent_id,
+                origin=state.origin.level,
+                conversation_id=cid,
+                task_id=task_id,
+                user_intent=state.user_text[:500],
+                untrusted_sources=list(state.origin.sources),
+                allowed_tools=state.allowed_tools,
+                max_level=state.max_level,
+            )
+            result = await self.executor.execute(ToolCall(tool=tc.name, args=args), ctx)
+            retry = (result.status in ("error", "timeout") and result.error is not None
+                     and result.error.retryable and attempt < MAX_RETRIES)  # fmt: skip
+            if not retry:
+                break
+            state.trace.add("retry", agent=state.agent_id, tool=tc.name, attempt=attempt + 1,
+                            error=result.error.message if result.error else "")  # fmt: skip
+        state.trace.add("tool.result", agent=state.agent_id, tool=tc.name, status=result.status,
+                        decision=result.decision, error=result.error.message if result.error else None)  # fmt: skip
+        if result.status == "ok" and new:
+            state.step_progress = True
+        state.calls_made.append(ToolCall(call_id=result.call_id, tool=tc.name, args=args))
+        state.results.append(result)
         if result.trust is TrustLevel.UNTRUSTED:
             state.origin.saw(result, self._source(tc))
         self._note_sources(tc, result, state)
@@ -191,10 +255,11 @@ class ToolLoop:
 
     @staticmethod
     def limit_message(state: TurnState) -> ChatMessage:
+        why = state.stop_reason or f"{state.max_steps} steps / {state.max_calls} calls"
         return ChatMessage(
             role="system",
-            content=f"Tool limit reached ({MAX_STEPS} steps / {MAX_CALLS} calls). Answer now with "
-            "what you have and say what is left undone.",
+            content=f"Tool limit reached ({why}). Answer now with what you have and say what is "
+            "left undone.",
         )
 
 

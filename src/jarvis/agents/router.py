@@ -13,6 +13,10 @@ means the user is asked to rephrase, never that something runs.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import BaseModel
 
 GROUPS: dict[str, tuple[str, list[str]]] = {
     "files": (
@@ -27,8 +31,10 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
     # Offered only when asked for: a small model otherwise "prepares" folders before fs.move
     # (which creates them itself), costing an approval and ~20 s per extra step (measured).
     "create": (
+        # "write" alone is writing in chat ("write an essay"): only with a file word nearby
         r"\b(create|make|new) (a |an |the )?(new )?(folder|directory|file|note|document)|"
-        r"\b(write|save|append)\b|\bnote down\b",
+        r"\b(save|append)\b|\bnote down\b|"
+        r"\bwrite\b.{0,60}\b(files?|folders?|disk|desktop|documents|downloads|[\w-]+\.(txt|md|csv|json|log))\b",
         ["fs.create_dir", "fs.write_text"],
     ),
     "permanent": (r"\bpermanent(ly)?\b|\bshift.?delete\b|\bbypass(ing)? the recycle", ["fs.delete_permanent"]),
@@ -68,7 +74,8 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
     ),
     # "type" alone matched "by file type" and added ~1 000 prompt tokens (measured): only
     # phrases about typing *into* something, clicking or buttons select window control.
-    "ui": (r"\b(click|type (it |this |that |text |\S+ )?in(to)?\b|button|press|text ?box|field)", ["uia.list_windows", "uia.inspect", "uia.click", "uia.type_text"]),
+    # "press" only as a key or button press ("the printing press" is not window control)
+    "ui": (r"\b(click|type (it |this |that |text |\S+ )?in(to)?\b|button|press (the )?(\w+ )?(key|button|enter|tab|escape|space)|text ?box|field)", ["uia.list_windows", "uia.inspect", "uia.click", "uia.type_text"]),
     "web": (
         r"\b(search (the )?(web|internet|online)|google|look ?up|online|internet|website|web ?page|"
         r"browse|news|latest|weather|price of|reviews?|wikipedia|https?://)",
@@ -148,3 +155,128 @@ def route(text: str, available: set[str]) -> tuple[list[str], list[str]]:
             if i < len(x) and x[i] not in names:
                 names.append(x[i])
     return groups, names[:MAX_TOOLS]
+
+
+# -- agent routing (Phase 14, ADR-037) -------------------------------------------------------------
+# A request is planned (explicit plan card, user runs it) only when it clearly asks for work in
+# more than one agent's area *and* in sequence; everything else stays a normal chat turn.
+_SEQUENCE = re.compile(
+    r"\b(then|after that|afterwards|and also|followed by|finally|step by step)\b|\bplan\b", re.I
+)
+# action verb -> agents that do it (a verb only counts for an agent the request also matched)
+ACTION_AGENTS: dict[str, set[str]] = {
+    "search": {"research", "files"}, "look up": {"research"}, "find": {"files", "research"},
+    "read": {"research", "files"}, "open": {"system", "browser", "files"}, "save": {"files"},
+    "write": {"files", "coding"}, "create": {"files", "coding"}, "make": {"files", "coding", "creative"},
+    "move": {"files"}, "copy": {"files"}, "rename": {"files"}, "delete": {"files"},
+    "organise": {"files"}, "organize": {"files"}, "sort": {"files"}, "zip": {"files"},
+    "convert": {"creative"}, "resize": {"creative"}, "compress": {"creative"}, "trim": {"creative"},
+    "cut": {"creative"}, "remove": {"creative", "files"}, "transcribe": {"creative"},
+    "subtitle": {"creative"}, "download": {"browser", "research"}, "install": {"system"},
+    "launch": {"system"}, "close": {"system"}, "run": {"coding", "system"}, "test": {"coding"},
+    "commit": {"coding"}, "push": {"coding"}, "remember": {"memory"}, "capture": {"vision"},
+    "screenshot": {"vision"}, "describe": {"vision"}, "click": {"browser"}, "fill": {"browser"},
+    "submit": {"browser"}, "extract": {"creative", "research"},
+}  # fmt: skip
+_ACTIONS = re.compile(
+    r"\b(" + "|".join(sorted(ACTION_AGENTS, key=len, reverse=True)) + r")\b", re.I
+)
+PLAN_MIN_AGENTS = 2
+
+
+@dataclass
+class RouteResult:
+    groups: list[str]
+    tools: list[str]
+    agents: list[str]  # specialist agents whose groups matched, in order of first match
+    needs_plan: bool
+    lead: str | None = None  # the one agent the request's verbs point to, when several matched
+
+    @property
+    def agent(self) -> str:
+        """Who handles a normal turn: the one specialist (or the one the verbs point to), else
+        the main assistant with every matched tool."""
+        if len(self.agents) == 1:
+            return self.agents[0]
+        return self.lead or "main"
+
+
+def actions_in(text: str) -> list[str]:
+    seen: list[str] = []
+    for m in _ACTIONS.finditer(text):
+        w = m.group(1).lower()
+        if w not in seen:
+            seen.append(w)
+    return seen
+
+
+def classify(text: str, available: set[str], by_route: dict[str, str],
+             enabled: set[str] | None = None) -> RouteResult:  # fmt: skip
+    """Keyword routing (instant, deterministic): tools offered, the agents concerned, and
+    whether the request needs a plan."""
+    groups, tools = route(text, available)
+    agents: list[str] = []
+    for g in groups:
+        a = by_route.get(g)
+        if a and a != "main" and (enabled is None or a in enabled) and a not in agents:
+            agents.append(a)
+    actions = actions_in(text)
+    credited = {a for v in actions for a in ACTION_AGENTS[v] if a in agents}
+    sequenced = bool(_SEQUENCE.search(text)) or " and " in f" {text.lower()} "
+    needs_plan = len(actions) >= 2 and len(credited) >= PLAN_MIN_AGENTS and sequenced
+    lead = next(iter(credited)) if len(agents) > 1 and len(credited) == 1 else None
+    return RouteResult(groups, tools, agents, needs_plan, lead)
+
+
+# -- optional LLM router (structured Decision, docs/11 §4.1) -----------------------------------------
+LLM_ROUTER_PROMPT = """You route requests for JARVIS, a local assistant. Reply with JSON only:
+{{"kind": "answer" | "delegate" | "plan" | "ask_user", "delegate_to": agent id or null, "question": text or null}}
+- answer: general knowledge, writing, chat. No tools needed.
+- delegate: one agent can do it all; set delegate_to.
+- plan: needs two or more agents one after another.
+- ask_user: the request is too unclear to act on; set question.
+Agents:
+{agents}
+Examples:
+"What is a CPU?" -> {{"kind": "answer"}}
+"Organise my Downloads folder by file type" -> {{"kind": "delegate", "delegate_to": "files"}}
+"Search the web for the latest PySide6 release and save a summary to notes.txt" -> {{"kind": "plan"}}
+"Do the thing" -> {{"kind": "ask_user", "question": "What would you like me to do?"}}"""
+
+
+class RouteDecision(BaseModel):
+    """The routing part of ``Decision`` (docs/11 §4.1). Sending the full schema (with its nested
+    plan) as the output format would cost prompt time on every request; plans come from the
+    planner separately."""
+
+    kind: Literal["answer", "delegate", "plan", "ask_user"]
+    delegate_to: str | None = None
+    question: str | None = None
+
+
+@dataclass
+class LLMRoute:
+    kind: str
+    agent: str
+    question: str | None = None
+    repaired: bool = False
+
+
+async def llm_route(text: str, agents: dict[str, str], structured) -> LLMRoute:
+    """``structured(system, user, schema)`` → model instance. Invalid output is repaired once;
+    after that the main assistant answers (prompt 14 §8.2 fallback)."""
+    system = LLM_ROUTER_PROMPT.format(agents="\n".join(f"- {k}: {v}" for k, v in agents.items()))
+    for attempt in range(2):
+        try:
+            d = await structured(
+                system,
+                text if attempt == 0 else f"{text}\n(Reply with valid JSON only.)",
+                RouteDecision,
+            )
+        except Exception:  # noqa: S112 - any parse/validation failure → repair once
+            continue
+        if d.kind == "delegate" and d.delegate_to not in agents:
+            continue
+        agent = d.delegate_to if d.kind == "delegate" else "main"
+        return LLMRoute(d.kind, agent or "main", d.question, repaired=attempt > 0)
+    return LLMRoute("answer", "main", None, repaired=True)

@@ -145,6 +145,22 @@ class TaskRepository:
             )
         return [_row_to_snapshot(r) for r in rows]
 
+    async def children(self, parent_id: str) -> list[TaskSnapshot]:
+        rows = await self.db.fetchall(
+            f"SELECT {_COLUMNS} FROM tasks WHERE parent_id=? ORDER BY created_at",  # noqa: S608
+            (parent_id,),
+        )
+        return [_row_to_snapshot(r) for r in rows]
+
+    async def recent(self, kinds: set[str], limit: int = 50) -> list[TaskSnapshot]:
+        marks = ",".join("?" * len(kinds))
+        rows = await self.db.fetchall(
+            f"SELECT {_COLUMNS} FROM tasks WHERE kind IN ({marks})"  # noqa: S608
+            " ORDER BY created_at DESC LIMIT ?",
+            (*sorted(kinds), limit),
+        )
+        return [_row_to_snapshot(r) for r in rows]
+
     async def mark_interrupted(self) -> list[str]:
         """Mark every non-terminal task as interrupted (called once at startup)."""
         active = [s.value for s in ACTIVE_STATES]

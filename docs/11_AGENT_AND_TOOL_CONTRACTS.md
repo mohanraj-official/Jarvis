@@ -204,6 +204,14 @@ class Plan(BaseModel):
     requires_approval: bool
 ```
 
+### 4.1a Refinements implemented in Phase 14 (ADR-037, CONTRACT_VERSION 0.3.0)
+- Code: `src/jarvis/contracts/agents.py`.
+- `AgentSpec` adds `capability` (the agent is off while it is unusable) and `routes` (the keyword-router groups that select it).
+- `PlanStep.success_check` is a `SuccessCheck`: `tool_ok`, `file_exists`, `url_contains`, `tests_passed`, `answer_nonempty`, or `llm` as the last resort.
+- `PlanStep` carries no tool calls or arguments; a plan has at most 8 steps (the planner asks for at most 6).
+- The chat's main assistant keeps native tool calling (answer = text, tool_calls = tool calls). The optional LLM router uses `RouteDecision` (the `kind` / `delegate_to` / `question` part of `Decision`).
+- `ExecutionContext` adds `allowed_tools` and `max_level`. The executor refuses calls outside them before the policy is consulted (`E_POLICY_VIOLATION`).
+
 ### 4.2 Effective permissions
 `effective_tools = agent.allowed_tools ∩ user_policy_allowed ∩ capability_available`; effective max level = `min(agent.max_level, policy.max_level_for_origin)`. An agent can never grant itself or another agent more permissions; delegation passes the **lower** of the two contexts.
 

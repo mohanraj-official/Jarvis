@@ -4,6 +4,27 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-20: Phase 14: Multi-agent orchestration (v0.14.0)
+- **No downloads or new packages.**
+- **Nine agents** (`config/agents.toml`): main assistant, files, Windows system, research, browser, coding, memory, vision, media. Each has its own tools, permission level, model and limits, and the file is checked at start-up.
+- **Each request goes to the right agent instantly** (keyword routing, 95.6 % on a 68-request evaluation). That agent sees and may use only its own tools; the executor enforces this too, so a model can no longer call a tool it was not offered.
+- **Multi-step requests that need several agents** ("search the web … then save a summary to notes.txt") get a **plan card**:
+  - nothing runs until you press **Run**;
+  - you can remove steps first;
+  - each step runs as its own task, with progress, approvals and tool cards on the plan;
+  - results are checked (file exists, tests passed, page visited…);
+  - a failed step offers Retry / Skip / Cancel;
+  - a summary message is posted at the end;
+  - pages or files read during a run can never add steps.
+- **Loop protection:** the same tool call a third time is refused, and three steps without progress stop the run; retryable errors are retried at most twice.
+- **Agents page:** every agent with its status (and why it is off), its tools, model and limits, and an on/off switch. You can choose keyword or model routing and switch planning on or off. Recent plan runs open a step-by-step trace.
+- **Fixed:** "write an essay…" or "printing press" no longer offer file or window tools; only writing *to a file* or pressing a key does.
+- **Fixed:** closing JARVIS while a message was being sent could try to show an error on a window that was already gone.
+- **Measured:**
+  - keyword routing about 0.1 ms;
+  - model routing 1.8 s per request at 78 % (qwen3:4b) or 53 % (qwen3:1.7b), so keywords stay the default;
+  - writing a plan 39–46 s with qwen3:4b.
+
 ### 2026-11-19: Phase 13: Audio and video (v0.13.0)
 - **New (owner-approved):** FFmpeg 9.0.2 essentials build via winget (GPL-3.0, about 115 MB). No new Python packages or models: the Phase 9 speech models, the Piper voice and the chat model are reused.
 - **Ask in chat to work on audio and video files:**

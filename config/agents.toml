@@ -1,0 +1,102 @@
+# Agents (FR-ORC-001, docs/11 §4). Loaded and validated at start-up:
+# - a pattern in allowed_tools that matches no registered tool stops start-up (a typo would
+#   otherwise silently remove a tool);
+# - an agent whose capability is not usable is disabled, with the reason shown on the Agents page.
+#
+# An agent never gets more than this file allows, intersected with the permission policy and
+# the capabilities that are available; delegation always keeps the lower of the two (docs/11 §4.2).
+#
+# routes = the keyword groups of agents/router.py that select this agent.
+
+[[agent]]
+id = "main"
+name = "Main assistant"
+description = "Talks with you, answers from its own knowledge, uses the tools a request needs, and plans multi-step work across the other agents."
+system_prompt = "system_tools.md"
+allowed_tools = ["*"]
+max_level = 3
+model_profile = "balanced"
+max_steps = 6
+max_tool_calls = 12
+wall_clock_s = 900
+
+[[agent]]
+id = "files"
+name = "Files"
+description = "Finds, reads, writes, copies, moves, renames, organises and deletes files and folders in authorised locations."
+system_prompt = "files.md"
+allowed_tools = ["fs.*"]
+max_level = 2
+routes = ["files", "create", "permanent"]
+
+[[agent]]
+id = "system"
+name = "Windows system"
+description = "Opens, focuses and closes apps, lists and stops processes, reports system information, runs approved command templates, controls windows and installs software (UAC)."
+system_prompt = "system.md"
+allowed_tools = ["apps.*", "procs.*", "sys.*", "uia.*", "cmd.run_template", "elevated.*"]
+max_level = 3
+routes = ["apps", "system", "commands", "install", "ui"]
+
+[[agent]]
+id = "research"
+name = "Research"
+description = "Searches the web and reads pages, links and tables to answer questions with sources. Read-only."
+system_prompt = "research.md"
+allowed_tools = ["web.search", "web.read", "web.open", "web.extract_links", "web.extract_table", "web.screenshot"]
+max_level = 2
+capability = "browser"
+routes = ["web"]
+
+[[agent]]
+id = "browser"
+name = "Browser"
+description = "Acts on websites in the JARVIS browser window: clicks, fills forms (never passwords or payments), submits and downloads."
+system_prompt = "browser.md"
+allowed_tools = ["web.*"]
+max_level = 2
+capability = "browser"
+routes = ["web_act"]
+
+[[agent]]
+id = "coding"
+name = "Coding"
+description = "Works on registered code projects: overview, search, reviewed patches, tests, project templates, git and optional GitHub."
+system_prompt = "coding.md"
+allowed_tools = ["dev.*", "git.*", "github.*"]
+max_level = 2
+capability = "dev_agent"
+max_steps = 10
+routes = ["dev", "git", "github"]
+
+[[agent]]
+id = "memory"
+name = "Memory"
+description = "Searches, saves, updates and forgets your memories (only what you choose to keep)."
+system_prompt = "memory.md"
+allowed_tools = ["memory.*"]
+max_level = 2
+model_profile = "fast"
+capability = "memory"
+routes = ["memory"]
+
+[[agent]]
+id = "vision"
+name = "Vision"
+description = "Captures the screen, reads text on it (OCR) and describes screens and images."
+system_prompt = "vision.md"
+allowed_tools = ["screen.*", "image.describe"]
+max_level = 1
+capability = "vision"
+routes = ["screen"]
+
+[[agent]]
+id = "creative"
+name = "Media"
+description = "Edits images and audio/video: convert, resize, remove backgrounds, trim, compress, transcribe, subtitles, summaries of recordings and speech files."
+system_prompt = "creative.md"
+allowed_tools = ["image.convert", "image.resize", "image.transform", "image.enhance", "image.remove_background",
+                 "image.upscale", "image.generate", "media.*", "audio.*", "tts.*", "fs.list", "fs.search"]
+max_level = 2
+capability = "image"  # media tools also need FFmpeg (checked per tool)
+routes = ["image_edit", "image_gen", "media_speech", "media_edit"]

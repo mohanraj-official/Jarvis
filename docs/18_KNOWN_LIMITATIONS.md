@@ -71,3 +71,6 @@ Limitations known at Phase 0. Runtime bugs go to `KNOWN_ISSUES.md`; this file co
 | LIM-48 | Summaries of recordings use the local 4B chat model (map-reduce over transcript parts): about 30 s for a short memo and roughly 1 minute per 10 minutes of speech; quality is that of a small model | The transcript is always saved next to the summary |
 | LIM-49 | No video or music generation: text-to-video, image-to-video and music models need large dedicated GPUs (and music models are mostly non-commercial) | JARVIS says so plainly (FR-MED-008) |
 | LIM-50 | Joining files re-encodes everything (fitted to the first video's size); audio-only and video files, or videos with and without sound, cannot be mixed in one join | Convert first, then join |
+| LIM-51 | Requests are routed by keywords (95.6 % on the fixed set): unusual wording can reach the main assistant instead of a specialist, or produce a plan where one turn would do. The model router (78 % with qwen3:4b, 1.8 s per request) is optional | Plans never run without your Run; specialists only narrow tools |
+| LIM-52 | A plan is fixed once written: if a step's result shows a better way, JARVIS does not change the plan by itself | Cancel and ask again with what you learned |
+| LIM-53 | Steps run one after another (one model at a time on this laptop) | — |

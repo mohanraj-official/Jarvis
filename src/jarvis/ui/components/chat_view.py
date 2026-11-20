@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from jarvis.contracts.approvals import ApprovalRequest
 from jarvis.contracts.chat import MessageRecord
+from jarvis.contracts.errors import ErrorCode
 from jarvis.contracts.events import Event
 from jarvis.contracts.tools import ExecutionContext, ToolCall
 from jarvis.core.capabilities import Capability
@@ -34,6 +35,7 @@ from jarvis.ui.components.composer import Composer
 from jarvis.ui.components.feedback import Banner, Spinner, StatusPill
 from jarvis.ui.components.markdown_view import MarkdownView
 from jarvis.ui.components.memory_item import MemoryCard
+from jarvis.ui.components.plan_card import PlanCard
 from jarvis.ui.context import UiContext
 from jarvis.ui.theme import tokens as t
 
@@ -55,6 +57,7 @@ class MessageWidget(QFrame):
     open_models = Signal()
     memory_action = Signal(object, str)  # MemoryCard, action
     memory_cards_added = Signal(list)  # [MemoryCard]
+    plan_action = Signal(str, str, object)  # message id, action, kept step ids
 
     def __init__(self, record: MessageRecord, *, compact: bool = False) -> None:
         super().__init__()
@@ -136,6 +139,7 @@ class MessageWidget(QFrame):
         self.memory_box = QVBoxLayout()
         self.memory_box.setSpacing(t.SPACE_1)
         lay.addLayout(self.memory_box)
+        self.plan_card: PlanCard | None = None
         self.memory_cards: dict[str, MemoryCard] = {}
         foot = QHBoxLayout()
         foot.setSpacing(t.SPACE_1)
@@ -212,6 +216,17 @@ class MessageWidget(QFrame):
         if added:
             self.memory_cards_added.emit(added)
 
+    def apply_plan(self, plan: dict[str, Any], state: dict[str, Any]) -> None:
+        """Show or refresh the plan card (Phase 14)."""
+        meta = {**self.record.metadata, "plan": plan, "plan_state": state}
+        self.record = self.record.model_copy(update={"metadata": meta})
+        if self.plan_card is None:
+            self.plan_card = PlanCard(
+                plan, state, lambda a, k: self.plan_action.emit(self.record.id, a, k)
+            )
+            self.memory_box.addWidget(self.plan_card)
+        self.plan_card.update_state(state, plan)
+
     def update_record(self, record: MessageRecord) -> None:
         self.record = record
         if record.role == "user":
@@ -245,6 +260,8 @@ class MessageWidget(QFrame):
             self.pill.hide()
         if not streaming:
             self._memory_cards(md.get("memory") or {})
+            if md.get("plan"):
+                self.apply_plan(md["plan"], md.get("plan_state") or {})
         self.copy_btn.setVisible(not streaming and bool(record.content))
         while self.code_btns.count():
             item = self.code_btns.takeAt(0)
@@ -316,6 +333,7 @@ class ConversationView(QWidget):
         self.widgets: dict[str, MessageWidget] = {}
         self.order: list[str] = []
         self._streaming_id: str | None = None
+        self._plan_running: str | None = None  # plan message whose run is in progress
         self._pinned_to_bottom = True
 
         lay = QVBoxLayout(self)
@@ -442,6 +460,7 @@ class ConversationView(QWidget):
         w.open_models.connect(lambda: self.ctx.signals.navigate.emit("models"))
         w.memory_action.connect(self._memory_action)
         w.memory_cards_added.connect(self._check_memory_cards)
+        w.plan_action.connect(self._plan_action)
         self.widgets[record.id] = w
         self.order.append(record.id)
         self.list_layout.addWidget(w)
@@ -449,6 +468,8 @@ class ConversationView(QWidget):
         if record.role == "assistant" and record.status == "streaming":
             self._streaming_id = record.id
             self.composer.set_streaming(True)
+        if (record.metadata.get("plan_state") or {}).get("status") == "running":
+            self._plan_running = record.id  # reopened chat with a plan still running
         return w
 
     def _mark_last(self) -> None:
@@ -479,6 +500,16 @@ class ConversationView(QWidget):
             return
         if p.get("conversation_id") != self.conversation_id or self.conversation_id is None:
             return
+        if ev.topic == "agent.plan.updated":
+            w = self.widgets.get(p.get("message_id", ""))
+            status = (p.get("state") or {}).get("status")
+            if status == "running":
+                self._plan_running = p["message_id"]
+            elif self._plan_running == p.get("message_id"):
+                self._plan_running = None
+            if w is not None and p.get("plan"):
+                w.apply_plan(p["plan"], p.get("state") or {})
+            return
         if ev.topic == "chat.message.created":
             self._add(MessageRecord.model_validate(p))
             self._mark_last()
@@ -508,6 +539,43 @@ class ConversationView(QWidget):
     def _streaming_widget(self) -> MessageWidget | None:
         return self.widgets.get(self._streaming_id) if self._streaming_id else None
 
+    def _plan_widget(self) -> MessageWidget | None:
+        """While a plan runs, its tool cards and approvals appear on the plan's message."""
+        return self.widgets.get(self._plan_running) if self._plan_running else None
+
+    # -- plans (Phase 14) -------------------------------------------------------------------------
+    def _plan_action(self, mid: str, action: str, keep) -> None:
+        orc = getattr(self.ctx.services, "agents", None)
+        w = self.widgets.get(mid)
+        if orc is None or w is None:
+            return
+
+        def failed(e) -> None:
+            self.ctx.toast("Plan", e.message, "warning")
+            if w.plan_card is not None:
+                w.plan_card.update_state(w.plan_card.state)
+
+        if action == "run":
+            self.ctx.bridge.call(orc.run_plan(mid, keep), lambda _r: None, failed)
+        elif action == "cancel":
+            self.ctx.bridge.call(orc.cancel(mid), lambda _r: None, failed)
+        elif action in ("retry", "skip"):
+            self.ctx.bridge.call(orc.step_action(mid, action), lambda _r: None, failed)
+        elif action == "trace":
+            run_id = (w.plan_card.state if w.plan_card else {}).get("run_id")
+            if run_id:
+                self.show_trace(run_id)
+
+    def show_trace(self, run_id: str) -> None:
+        from jarvis.agents.trace import load_trace
+        from jarvis.ui.components.trace_view import TraceDialog
+
+        def show(events) -> None:
+            TraceDialog(events, "Plan trace", self).exec()
+
+        self.ctx.bridge.call(load_trace(self.ctx.services.tasks, run_id), show,
+                             lambda e: self.ctx.toast("Trace", e.message, "warning"))  # fmt: skip
+
     def _on_action_event(self, topic: str, p: dict[str, Any]) -> None:
         if topic == "approval.resolved":
             for w in self.widgets.values():
@@ -517,7 +585,7 @@ class ConversationView(QWidget):
             return
         if p.get("conversation_id") != self.conversation_id or self.conversation_id is None:
             return
-        w = self._streaming_widget()
+        w = self._streaming_widget() or self._plan_widget()
         if w is None or not hasattr(w, "action_card"):
             return
         if topic == "tool.started":
@@ -654,6 +722,8 @@ class ConversationView(QWidget):
             on_started, self.voice_turn = self.voice_turn, None
 
         def failed(err) -> None:
+            if err.code is ErrorCode.CANCELLED:  # JARVIS is closing; nothing to tell
+                return
             self.ctx.toast("Message not sent", f"{err.message} {err.hint or ''}".strip(), "danger")
             if text and not self.composer.input.toPlainText():
                 self.composer.input.setPlainText(text)
