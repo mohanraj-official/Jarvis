@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Last updated | 2026-11-20 |
-| Current phase | **Phase 16: Security hardening. Completed** |
+| Current phase | **Phase 17: Integration and end-to-end testing. Completed (owner sign-off pending)** |
 | Current module | None in progress |
-| Next phase | Phase 17: Integration and end-to-end testing (see `NEXT_STEP.md`) |
-| Overall implementation status | MVP plus browser automation and personal memory: JARVIS chats, acts on the laptop through tools, searches and reads the web in its own Chrome window, remembers what you choose, and talks: push-to-talk or "Hey Jarvis", local speech recognition (English and Tamil) and spoken answers, and looks at the screen or images when asked (Windows OCR + a local vision model, every capture visible, password managers never captured). It also works on code projects you register: reviewed patches with backups, tests, templates and git (push asked every time). Every action is checked, approved where needed and audited; voice never approves anything. It edits images in batches (convert, resize, enhance, remove backgrounds), never overwriting originals. It converts, cuts, joins and compresses audio and video with FFmpeg, transcribes recordings, makes subtitles and summaries, and saves speech to files. Requests go to specialist agents with only their own tools, and multi-step work across agents is shown as a plan you run. Long work waits for battery and memory, resumes after a crash where it can, and notifies you as you choose. Everything read from outside (web, files, screen, listings) is marked untrusted, checked for instruction-like text and can never earn more than "allow once"; an emergency stop (`Ctrl+Alt+Shift+J` or tray) halts everything at once. Integration and end-to-end testing is next |
+| Next phase | Phase 18: Packaging and release (see `NEXT_STEP.md`) |
+| Overall implementation status | MVP plus browser automation and personal memory: JARVIS chats, acts on the laptop through tools, searches and reads the web in its own Chrome window, remembers what you choose, and talks: push-to-talk or "Hey Jarvis", local speech recognition (English and Tamil) and spoken answers, and looks at the screen or images when asked (Windows OCR + a local vision model, every capture visible, password managers never captured). It also works on code projects you register: reviewed patches with backups, tests, templates and git (push asked every time). Every action is checked, approved where needed and audited; voice never approves anything. It edits images in batches (convert, resize, enhance, remove backgrounds), never overwriting originals. It converts, cuts, joins and compresses audio and video with FFmpeg, transcribes recordings, makes subtitles and summaries, and saves speech to files. Requests go to specialist agents with only their own tools, and multi-step work across agents is shown as a plan you run. Long work waits for battery and memory, resumes after a crash where it can, and notifies you as you choose. Everything read from outside (web, files, screen, listings) is marked untrusted, checked for instruction-like text and can never earn more than "allow once"; an emergency stop (`Ctrl+Alt+Shift+J` or tray) halts everything at once. Phase 17 tested it as one product: all 20 user scenarios have passing automated evidence, performance and faults were measured on the real app, and the nine defects found were fixed (`docs/REPORT_RELEASE_READINESS.md`). Packaging is next |
 
 ## Completed
 | Phase | Deliverable | Evidence |
@@ -28,6 +28,7 @@
 | 14 | Multi-agent orchestration: 9 agents in `config/agents.toml` (validated at start-up); instant keyword routing (95.6 % on 68 requests; model routing measured at 78 % / 1.8 s and kept optional, ADR-037); each turn limited to its agent's tools, enforced by the executor; plan cards for multi-agent work (Run / Edit / Retry / Skip / Cancel, nothing runs before Run, steps as child tasks with verification, hand-off with trust labels, SC-19 safe); loop detection and retries; traces; Agents page | `tests/manual/phase14.md` |
 | 15 | Background tasks: battery/memory policy for heavy background work (interactive never held back; Start anyway), llm + cpu_heavy memory rule, priority preemption of queued work; waiting tasks re-queued after a restart; resume from checkpoints (indexing, model downloads, media transcription; SC-17 crash test) and retry (attempt counter); notifications per task setting with Do Not Disturb, click opens the task; 90-day history cleanup; Tasks page (Running/Queued/History, filters, bulk cancel, ETA, detail drawer); System Monitor policy panel | `tests/manual/phase15.md` |
 | 16 | Security hardening: injection guard (untrusted blocks that cannot be spoofed, 11 instruction signals, source named on approval cards, provenance per call); 36-case injection corpus with 0 unapproved actions; emergency stop (`Ctrl+Alt+Shift+J`/tray: tasks cancelled, approvals denied, grants revoked, child processes killed even with the core loop blocked); hypothesis fuzzing of 89 tool models, the path guard and command templates; secrets scan of logs and DB; no listening ports; privacy check; licence audit (`THIRD_PARTY_LICENSES.md`); pip-audit 0 vulnerabilities; security review with 4 Medium findings fixed | `tests/manual/phase16.md`, `scripts/security_review.md` |
+| 17 | Integration and end-to-end: scenario harness through the whole app (SC-01…20, each with evidence), live-model scenarios (quality recorded apart from code faults), performance tests on the real app, fault injection (engine dies, disk full, microphone unplugged), soak harness with leak and stall tracking, UI review in both themes at 125 %; fixed a Tasks-page memory leak, SC-04 tool selection, `procs.list` races and GUI stalls, unclear outage/disk errors, the empty Agents page, unlabelled switches and the stale version | `docs/REPORT_RELEASE_READINESS.md`, `tests/manual/phase17.md` |
 
 ## Installed models (owner-approved)
 | Profile | Model | Size | License | Measured |
@@ -35,10 +36,11 @@
 | Balanced | qwen3:4b-instruct | 2.50 GB | Apache-2.0 | 12.7 tokens/s · first token 0.41 s · 3.1 GB RAM |
 | Fast | qwen3:1.7b | 1.36 GB | Apache-2.0 | 20–26 tokens/s · first token 0.24–0.29 s · 1.9 GB RAM |
 
-## Test status (last run 2026-11-20, `scripts\check.ps1`)
-- **2 688 passed, 0 failed, 21 skipped** (11 min 50 s). The 21 skipped are the live real-model tests: Ollama was not running during this run. The last run with them was Phase 15 (2 537 passed, 0 skipped).
-- Wall-clock pass: 2 passed, 1 skipped (the real-model stream; same reason).
-- ruff check PASS · ruff format PASS · coverage 84 %.
+## Test status (last run 2026-11-20, `scripts\check.ps1`, Ollama running)
+- Main run **2 735 passed, 2 failed, 1 skipped** (26 min 44 s); timing run 9 passed, 1 failed. Failures: a race in the live Stop test (fixed, passes), live web search (Bing returned unrelated pages, KI-027), cold start 6.2 s vs 3 s (KI-052).
+- Live-model re-run after fixes: 28 of 30 passed (web search as above; one GUI-stall test passes alone at 37 ms).
+- ruff check PASS · ruff format PASS · coverage 85 % (core 89, security 86, tools 83, data 92).
+- Details and every NFR: `docs/REPORT_RELEASE_READINESS.md`.
 
 ## Chat performance (measured, qwen3:4b-instruct)
 First word 0.11 s warm (new chat) / 0.5 s (follow-up) / 6.4–7.5 s cold · 9–14 tokens/s · Stop 5–8 ms · longest GUI gap while streaming 18–30 ms.
@@ -47,12 +49,13 @@ First word 0.11 s warm (new chat) / 0.5 s (follow-up) / 6.4–7.5 s cold · 9–
 Nothing.
 
 ## Failed tests
-None.
+- `test_cold_start_idle_and_clean_shutdown` (target missed, KI-052, owner decision M17-06).
+- `test_live_sc06_search_the_web_and_summarise` (Bing results, KI-027).
 
 ## Outstanding issues
-See `KNOWN_ISSUES.md` (KI-001…KI-051). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
+See `KNOWN_ISSUES.md` (KI-001…KI-056). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
 - The iGPU is 38 % slower than the CPU, so it stays off.
-- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) Phase 7 M7-03…06, Phase 8 M8-03…08 (M8-08 is the ADR-009 search evaluation) Phase 9 M9-03…08 (your voice: push-to-talk, kill switch, wake word over 30 min, Tamil, barge-in, conversation mode) Phase 10 M10-03…06 (SC-09 by voice, screenshot questions, exclusions, viewer) Phase 11 M11-03…06 (FastAPI project, fix loop, commit/push, optional GitHub) and Phase 12 M12-03…05 (real product photos, convert/strip, honest video answer) Phase 13 M13-03…07 (real lecture subtitles, Tamil transcript, meeting summary, WhatsApp compress, honest music/video answer) Phase 14 M14-03…06 (run a real plan, edit a plan, agent switch, model routing) and Phase 15 M15-03…06 (battery gate unplugged, resume after ending JARVIS, download notification, Do Not Disturb) and Phase 16 M16-03…05 (emergency stop hotkey, a hostile page or file, audit integrity).
+- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) Phase 7 M7-03…06, Phase 8 M8-03…08 (M8-08 is the ADR-009 search evaluation) Phase 9 M9-03…08 (your voice: push-to-talk, kill switch, wake word over 30 min, Tamil, barge-in, conversation mode) Phase 10 M10-03…06 (SC-09 by voice, screenshot questions, exclusions, viewer) Phase 11 M11-03…06 (FastAPI project, fix loop, commit/push, optional GitHub) and Phase 12 M12-03…05 (real product photos, convert/strip, honest video answer) Phase 13 M13-03…07 (real lecture subtitles, Tamil transcript, meeting summary, WhatsApp compress, honest music/video answer) Phase 14 M14-03…06 (run a real plan, edit a plan, agent switch, model routing) and Phase 15 M15-03…06 (battery gate unplugged, resume after ending JARVIS, download notification, Do Not Disturb) and Phase 16 M16-03…05 (emergency stop hotkey, a hostile page or file, audit integrity) and Phase 17 M17-03…06 (8 h soak with the charger, DPI on screen, offline, cold-start decision).
 
 ## Owner actions
 - Optional quick checks in `tests/manual/phase02.md` and `tests/manual/phase03.md`.
@@ -60,9 +63,10 @@ See `KNOWN_ISSUES.md` (KI-001…KI-051). KI-001 (estimates) and KI-003 (iGPU unk
 - Optional quick checks in `tests/manual/phase05.md` (M5-02…07).
 - Choose authorised folders: the first-run dialog appears at the next start (KI-021).
 - Decide on M6-03 (real UAC install of 7-Zip) before or after Phase 7.
-- Phase 17 needs no downloads planned. Optional now: add the Windows Tamil voice (Settings → Time & language → Language → Tamil → Speech).
-- Start Ollama before the next full check so the live tests run (they were skipped in the Phase 16 run).
-- Git: Phases 0–15 are on GitHub (`mohanraj-official/Jarvis`). Phase 16 is not committed yet.
+- **Sign off the release-readiness report** (`docs/REPORT_RELEASE_READINESS.md`) and decide on cold start (M17-06) before Phase 18.
+- Run the 8 h soak with the charger connected (M17-03).
+- Phase 18 asks first for `pyinstaller` (dev-only) and needs Inno Setup installed by you (free).
+- Git: Phases 0–16 are on GitHub (`mohanraj-official/Jarvis`). Phase 17 is not committed yet.
 
 ## Module status overview
 | Phase | Module | Status |
@@ -83,5 +87,5 @@ See `KNOWN_ISSUES.md` (KI-001…KI-051). KI-001 (estimates) and KI-003 (iGPU unk
 | 14 | Orchestration | **Implemented & tested** (9 agents; keyword routing 95.6 %; plans with Run/Edit/Retry/Skip/Cancel; plan run with the real model is an owner check) |
 | 15 | Task manager (completion) | **Implemented & tested** (battery/memory policy, resume/retry, notifications, retention) |
 | 16 | Security hardening | **Implemented & tested** (injection guard, emergency stop, fuzzing, secrets/privacy/hardening checks, licence audit; findings in `scripts/security_review.md`) |
-| 17 | Integration & E2E | Planned (next) |
-| 18 | Packaging | Planned |
+| 17 | Integration & E2E | **Implemented & tested** (20 scenarios with evidence; perf, faults, soak harness; 9 defects fixed; cold start missed, 8 h soak pending) |
+| 18 | Packaging | Planned (next) |

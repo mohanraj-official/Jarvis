@@ -102,6 +102,23 @@ Measured on this laptop (CPU only, 4 threads):
 | GUI responsiveness after `gc.freeze()` at start-up (NFR-PERF-001) | real-model 1 100-token stream: 21 ms longest gap (before: occasional 103–174 ms spikes from about 70 ms generation-2 garbage collections) |
 | AI 2× upscaling | **deferred**: no official ONNX release of a Real-ESRGAN-class model (only community conversions); classic 2× enlarge provided instead |
 
+### 0.8 Whole product (Phase 17, 2026-11-20, final measurements)
+Real desktop app as its own process (`tests/perf`), quiet machine, on battery, ~4–6 GB of 15.6 GB free.
+
+| Measure | Target | Measured |
+|---|---|---|
+| Launch → UI ready (NFR-PERF-002) | ≤ 3 s | **5.7–6.2 s** (imports ~2.8 s, services 0.8 s, UI build 2.2 s; was 1.4 s in Phase 2) - missed, KI-052 |
+| Idle RSS (PERF-004) | ≤ 400 MB | 239 MB |
+| Idle CPU over 60 s (PERF-005) | < 1 % | 0.01 % |
+| Hotkey → floating window (PERF-003) | ≤ 300 ms | 30–48 ms |
+| First token, warm Balanced (PERF-007) | ≤ 4 s | 0.1 s; ~10 s when the model was swapped out for the title model under memory pressure (KI-053) |
+| Stop generation (PERF-008) | ≤ 1 s | 3 ms; next request's first token 0.45 s |
+| Cancel a task with a child process (PERF-008) | ≤ 3 s | 0.02 s, nothing left running |
+| Shutdown (REL-005) | ≤ 10 s | 0.20 s, exit 0 |
+| GUI stall, soak burst workload (PERF-001) | ≤ 100 ms | worst 211 ms (≈ 5 tasks finishing per second); normal use 12–30 ms - KI-054 |
+| Memory over time (soak) | no growth trend | before the fix +245 MB private in 40 min (Tasks page rows); after: +9 MB over 2 090 operations (18 min). Full 8 h run pending (KI-055) |
+| `procs.list` | — | was ~3.5 s of GIL time per call (froze the GUI up to 1.4 s); one Windows snapshot now: 26 ms |
+
 ## 1. Categories
 
 | Code | Meaning |

@@ -149,3 +149,26 @@ def test_monitor_shows_background_task_policy(desktop, qtbot) -> None:
         or "policy is off" in page.policy_status.text()
     )
     assert "20 %" in page.policy_rules.text() and "1.5 GB" in page.policy_rules.text()
+
+
+def test_history_list_stays_bounded(desktop, qtbot, monkeypatch) -> None:
+    """Phase 17 soak test: every finished task added a row for good (~360 MB an hour under a
+    busy workload). Only the newest HISTORY_ROWS stay on screen; the one open in the detail
+    drawer is kept."""
+    import jarvis.ui.pages.tasks as tasks_page
+
+    monkeypatch.setattr(tasks_page, "HISTORY_ROWS", 5)
+    page = desktop.window.pages["tasks"]
+
+    async def quick(_ctx):
+        return {}
+
+    first = submit(desktop, TaskSpec(kind="test.quick", title="Quick 0"), quick)
+    qtbot.waitUntil(lambda: first.id in page.history.rows, timeout=5000)
+    page.show_detail(first.id)
+    last = None
+    for i in range(1, 12):
+        last = submit(desktop, TaskSpec(kind="test.quick", title=f"Quick {i}"), quick)
+    qtbot.waitUntil(lambda: last.id in page.history.rows, timeout=5000)
+    assert len(page.history.rows) <= 6  # 5 newest + the one being looked at
+    assert first.id in page.history.rows and last.id in page.history.rows

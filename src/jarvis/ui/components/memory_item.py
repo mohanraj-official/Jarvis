@@ -9,7 +9,7 @@ from typing import Any
 from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QPlainTextEdit, QVBoxLayout, QWidget
 
 from jarvis.contracts.memory import KIND_LABEL, MAX_CONTENT, MAX_TITLE, MemoryKind
-from jarvis.ui.components.basic import Button, Label, Select, TextField, Toggle
+from jarvis.ui.components.basic import Button, Label, Select, TextField, Toggle, toggle_row
 from jarvis.ui.components.feedback import StatusPill
 from jarvis.ui.theme import tokens as t
 
@@ -68,8 +68,9 @@ class MemoryDialog(QDialog):
         lay.addWidget(self.error)
         self.pin = Toggle("Always use in chats (pinned)")
         self.pin.setChecked(bool(initial.get("pinned", False)))
-        self.pin.setVisible(show_pin)
-        lay.addWidget(self.pin)
+        pin_row = toggle_row(self.pin)
+        pin_row.setVisible(show_pin)
+        lay.addWidget(pin_row)
         lay.addWidget(
             Label("Stored only on this laptop. You can change or delete it any time.", "muted")
         )

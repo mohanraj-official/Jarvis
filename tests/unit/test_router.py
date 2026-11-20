@@ -114,3 +114,16 @@ def test_media_requests_get_media_tools(text: str, must: set[str]) -> None:
 def test_plain_chat_still_gets_no_media_tools() -> None:
     for text in ("What is a CPU?", "Summarise the French revolution", "Tell me a joke"):
         assert not MEDIA_TOOLS & set(route(text, AVAILABLE | MEDIA_TOOLS)[1])
+
+
+def test_agent_scope_is_not_crowded_out_by_other_groups() -> None:
+    """Phase 17 (SC-04 end to end): "project" also matches the dev group; with the dev tools
+    available the shared limit pushed fs.delete off the list. Per agent it must be there."""
+    from jarvis.agents.router import MAX_TOOLS, route, tools_for
+
+    dev = {f"dev.{n}" for n in ("overview", "search_code", "read_files", "propose_patch",
+                                "apply_patch", "run", "fix_tests", "create_project", "templates")}  # fmt: skip
+    groups, offered = route("Delete the temp files in project X", AVAILABLE | dev)
+    assert {"files", "dev"} <= set(groups) and len(offered) <= MAX_TOOLS
+    files_agent = {t for t in AVAILABLE if t.startswith("fs.")}
+    assert {"fs.search", "fs.delete"} <= set(tools_for(groups, files_agent))

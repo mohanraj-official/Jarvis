@@ -584,8 +584,11 @@ def _ollama_rss_mb() -> float:
     """Resident memory of the Ollama server and everything it spawned (Ollama 0.40 runs
     models in a separate ``llama-server`` child). Excludes the Ollama tray app."""
     roots = []
-    for p in psutil.process_iter(["name"]):
-        name = (p.info.get("name") or "").lower()
+    for p in psutil.process_iter():  # not p.info: psutil shares it between listings
+        try:
+            name = p.name().lower()
+        except psutil.Error:
+            continue
         if name in ("ollama.exe", "ollama"):
             roots.append(p)
     seen: set[int] = set()

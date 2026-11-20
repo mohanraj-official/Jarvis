@@ -37,3 +37,6 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Phase 17 soak runs (large, machine-specific; results are summarised in docs/REPORT_RELEASE_READINESS.md)
+soak_runs/

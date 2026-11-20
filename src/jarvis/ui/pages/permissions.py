@@ -70,7 +70,7 @@ class PermissionsPage(PageBase):
         loc.body.addWidget(Label("Authorised locations", "heading"))
         loc.body.addWidget(
             Label(
-                "JARVIS reads only inside these folders without asking. Changes (later phases) "
+                "JARVIS reads only inside these folders without asking. Changes "
                 "need “Read and change”. Protected system and private folders are never allowed.",
                 "secondary",
             )
@@ -157,9 +157,9 @@ class PermissionsPage(PageBase):
         planned.body.addWidget(Label("Apps and websites", "heading"))
         planned.body.addWidget(
             Label(
-                "Lists of apps JARVIS may open and websites it may use arrive with the "
-                "Windows agent "
-                "(phase 6) and browser automation (phase 7). Nothing can use them yet.",
+                "Apps you chose “Always allow” for appear under Granted permissions. "
+                "Websites: banks and payment pages are view-only, and JARVIS never types "
+                "passwords or card numbers.",
                 "secondary",
             )
         )

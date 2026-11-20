@@ -187,9 +187,9 @@ class SystemMonitorPage(PageBase):
                     pill.set_status("Not installed", "neutral", info.error or "")
                 self.ext_grid.addWidget(pill, row, 1, Qt.AlignmentFlag.AlignLeft)
                 when = {
-                    "git": "Used by the dev agent (phase 11)",
-                    "ollama": "Needed for the AI engine (phase 3)",
-                    "ffmpeg": "Needed for audio/video (phase 13)",
+                    "git": "Used by the coding agent",
+                    "ollama": "Needed for the AI engine",
+                    "ffmpeg": "Needed for audio and video",
                 }.get(name, "")
                 self.ext_grid.addWidget(Label(when, "muted"), row, 2)
             self.ext_grid.setColumnStretch(2, 1)

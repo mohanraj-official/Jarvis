@@ -255,6 +255,16 @@ class OllamaProvider(ProviderBase):
             raise JarvisError.of(
                 ErrorCode.TIMEOUT, "The model stopped responding.", retryable=True
             ) from exc
+        except httpx.TransportError as exc:  # the server went away mid-answer (crash, closed)
+            # Phase 17 fault injection: this used to surface as "Something went wrong
+            # (RemoteProtocolError)" and was logged as a JARVIS crash.
+            raise JarvisError.of(
+                ErrorCode.UNAVAILABLE,
+                "The local AI engine (Ollama) stopped while answering.",
+                hint="It may have closed or run out of memory. Start it again from the Models "
+                "page if needed, then press Regenerate.",
+                retryable=True,
+            ) from exc
 
     async def embed(self, model: str, texts: list[str]) -> list[list[float]]:
         data = await self._json(

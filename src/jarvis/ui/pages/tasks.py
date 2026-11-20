@@ -22,7 +22,15 @@ from PySide6.QtWidgets import (
 from jarvis.contracts.events import Event
 from jarvis.contracts.tasks import ACTIVE_STATES, TERMINAL_STATES, TaskSnapshot, TaskState
 from jarvis.diagnostics import SYSTEM_CHECK_SPEC, system_check
-from jarvis.ui.components.basic import Button, IconButton, Label, Select, TextField, Toggle
+from jarvis.ui.components.basic import (
+    Button,
+    IconButton,
+    Label,
+    Select,
+    TextField,
+    Toggle,
+    toggle_row,
+)
 from jarvis.ui.components.feedback import EmptyState, StatusPill
 from jarvis.ui.components.task_detail_drawer import STATE_TONE, TaskDetailDrawer
 from jarvis.ui.context import UiContext
@@ -36,6 +44,9 @@ HISTORY_FILTERS = [("", "All results"), ("succeeded", "Succeeded"), ("failed", "
                    ("cancelled", "Cancelled"), ("interrupted", "Interrupted")]  # fmt: skip
 
 __all__ = ["STATE_TONE", "TaskRow", "TasksPage", "eta_text"]
+
+
+HISTORY_ROWS = 300  # finished tasks kept on screen; the database keeps them all
 
 
 def eta_text(snap: TaskSnapshot, now: datetime | None = None) -> str:
@@ -218,7 +229,7 @@ class TasksPage(PageBase):
         self.dnd.toggled.connect(
             lambda on: self.ctx.update_settings({"tasks": {"do_not_disturb": bool(on)}})
         )
-        ml.addWidget(self.dnd)
+        ml.addWidget(toggle_row(self.dnd))
 
         self.tabs = QTabWidget()
         self.running = _TaskList(EmptyState("tasks", "Nothing running", "Long operations such as downloads, "
@@ -267,7 +278,7 @@ class TasksPage(PageBase):
 
         async def load() -> list[TaskSnapshot]:
             live = {s.id: s for s in tasks.list() if s.parent_id is None}
-            stored = await tasks.history(limit=300)
+            stored = await tasks.history(limit=HISTORY_ROWS)
             merged = {s.id: s for s in stored}
             merged.update(live)
             return sorted(merged.values(), key=lambda s: s.created_at)
@@ -320,12 +331,27 @@ class TasksPage(PageBase):
             target.upsert(row)
         row.update_snapshot(snap)
         if target is self.history:
+            self._trim_history()
             self._filter()
         if self._detail_id == snap.id and self.detail.isVisible():
             self.detail.show_snapshot(snap, can_resume=self._can_resume(snap))
             self._load_events(snap.id)
         self._update_tab_titles()
         self._update_bulk()
+
+    def _trim_history(self) -> None:
+        """Keep the newest HISTORY_ROWS finished tasks on screen. Every finished task used to
+        add a row for good: ~185 KB each, ~360 MB an hour under a busy workload (Phase 17
+        soak test). The database still keeps them all."""
+        extra = len(self.history.rows) - HISTORY_ROWS
+        if extra <= 0:
+            return
+        oldest = [k for k in self.history.rows if k != self._detail_id][:extra]
+        for task_id in oldest:  # rows are kept in arrival order, oldest first
+            row = self.history.remove(task_id)
+            if row is not None:
+                row.setParent(None)
+                row.deleteLater()
 
     def _can_resume(self, snap: TaskSnapshot) -> bool:
         try:

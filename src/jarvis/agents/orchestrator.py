@@ -25,7 +25,7 @@ from typing import Any
 from jarvis.agents.base import Agent, RunContext
 from jarvis.agents.planner import Planner, edit_plan
 from jarvis.agents.registry import AgentRegistry
-from jarvis.agents.router import RouteResult, classify, llm_route
+from jarvis.agents.router import RouteResult, classify, llm_route, tools_for
 from jarvis.agents.trace import Trace, short
 from jarvis.agents.verifier import verify
 from jarvis.contracts.agents import AgentRequest, AgentResult, ContextItem, Plan
@@ -116,7 +116,12 @@ class Orchestrator:
         agent_id = route.agent if self.registry.enabled(route.agent) else "main"
         spec = self.registry.specs[agent_id]
         effective = set(self.registry.effective_tools(agent_id))
-        names = [n for n in route.tools if n in effective]
+        if agent_id == "main":
+            names = [n for n in route.tools if n in effective]
+        else:  # the limit applies to this agent's own tools, not the whole match (Phase 17)
+            names = tools_for(route.groups, effective & self.available_tools()) or [
+                n for n in route.tools if n in effective
+            ]  # e.g. the optional model router picked an agent no keyword group matched
         specs = [self.loop.registry.get(n).spec for n in names if self.loop.registry.get(n)]
         return TurnScope(agent_id, specs, frozenset(s.name for s in specs), spec.max_level,
                          spec.max_steps, spec.max_tool_calls)  # fmt: skip

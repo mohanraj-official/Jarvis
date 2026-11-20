@@ -15,7 +15,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
-from jarvis.contracts.errors import ErrorCode, ErrorInfo, JarvisError
+from jarvis.contracts.errors import ErrorCode, ErrorInfo, JarvisError, os_error_info
 from jarvis.contracts.events import Event
 from jarvis.core.events import EventBus
 from jarvis.core.ids import new_trace_id
@@ -34,6 +34,8 @@ def to_error_info(exc: BaseException) -> ErrorInfo:
         return exc.info
     if isinstance(exc, concurrent.futures.CancelledError):
         return ErrorInfo(code=ErrorCode.CANCELLED, message="The operation was cancelled.")
+    if isinstance(exc, OSError):  # disk full, access refused...: say so plainly
+        return os_error_info(exc)
     trace_id = new_trace_id()
     log.error("core call failed", exc_info=exc, extra={"trace_id": trace_id})
     return ErrorInfo(

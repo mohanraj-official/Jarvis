@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import os
 import re
 import time
@@ -36,6 +35,7 @@ from jarvis.contracts.tools import (
     ToolSpec,
     TrustLevel,
 )
+from jarvis.core.winprocs import system_processes
 from jarvis.tools.base import Tool
 from jarvis.tools.builtin.winshell import in_com_thread
 
@@ -241,13 +241,29 @@ def _windows_of(pids: set[int]) -> list[int]:
     return found
 
 
+def process_snapshot(attrs: list[str]) -> list[tuple[psutil.Process, dict]]:
+    """Every running process with its own copy of ``attrs`` (None where access is denied).
+
+    Not ``process_iter(attrs)`` + ``p.info``: psutil caches one Process object per pid and
+    rewrites its shared ``info`` dict on every listing, so two listings running at the same
+    time (a tool and the System Monitor) could read each other's attributes (KeyError found
+    by the Phase 17 soak test)."""
+    rows = []
+    for p in psutil.process_iter():
+        try:
+            rows.append((p, p.as_dict(attrs, ad_value=None)))
+        except psutil.Error:  # ended while we were looking
+            continue
+    return rows
+
+
 def _user_processes(name: str) -> list[psutil.Process]:
     me = psutil.Process().username()
-    out = []
-    for p in psutil.process_iter(["name", "username"]):
-        if (p.info["name"] or "").casefold() == name.casefold() and p.info["username"] == me:
-            out.append(p)
-    return out
+    return [
+        p
+        for p, info in process_snapshot(["name", "username"])
+        if (info["name"] or "").casefold() == name.casefold() and info["username"] == me
+    ]
 
 
 class CloseArgs(StrictModel):
@@ -372,37 +388,38 @@ class ProcResult(BaseModel):
 
 def _procs_sync(args: ProcArgs) -> ProcResult:
     me = psutil.Process().username()
-    procs = list(psutil.process_iter(["pid", "name", "username", "memory_info"]))
-    for p in procs:
-        with contextlib.suppress(psutil.Error):
-            p.cpu_percent(None)
+    # Two whole-system snapshots 0.5 s apart (core.winprocs): psutil per process held the GIL
+    # for ~3.5 s and froze the GUI (Phase 17 soak test).
+    first = system_processes()
+    t0 = time.perf_counter()
     time.sleep(0.5)
+    second = system_processes()
+    elapsed = max(time.perf_counter() - t0, 1e-3)
     cores = psutil.cpu_count() or 1
     rows = []
-    for p in procs:
-        try:
-            name = p.info["name"] or "?"
-            if args.name_contains and args.name_contains.casefold() not in name.casefold():
-                continue
-            mem = p.info["memory_info"].rss / 2**20 if p.info["memory_info"] else 0.0
-            rows.append(
-                Proc(
-                    pid=p.pid,
-                    name=name,
-                    memory_mb=round(mem, 1),
-                    cpu_percent=round(p.cpu_percent(None) / cores, 1),
-                    user=p.info["username"] == me,
-                )
-            )
-        except psutil.Error:
+    for pid, info in second.items():
+        if pid == 0:  # "System Idle Process" is idle time, not a program
             continue
+        if args.name_contains and args.name_contains.casefold() not in info.name.casefold():
+            continue
+        before = first.get(pid)
+        busy = info.cpu_s - before.cpu_s if before else 0.0
+        rows.append((pid, info.name, info.rss / 2**20, max(busy, 0.0) / elapsed / cores * 100))
     key = {
-        "memory": lambda r: -r.memory_mb,
-        "cpu": lambda r: -r.cpu_percent,
-        "name": lambda r: r.name.casefold(),
+        "memory": lambda r: -r[2],
+        "cpu": lambda r: -r[3],
+        "name": lambda r: r[1].casefold(),
     }[args.sort]
     rows.sort(key=key)
-    return ProcResult(processes=rows[: args.limit], total=len(rows))
+    out = []
+    for pid, name, mem, cpu in rows[: args.limit]:
+        try:  # only for the rows shown: cheap, and denied for other users' processes
+            user = psutil.Process(pid).username() == me
+        except psutil.Error:
+            user = False
+        out.append(Proc(pid=pid, name=name, memory_mb=round(mem, 1), cpu_percent=round(cpu, 1),
+                        user=user))  # fmt: skip
+    return ProcResult(processes=out, total=len(rows))
 
 
 class ProcsList(Tool):

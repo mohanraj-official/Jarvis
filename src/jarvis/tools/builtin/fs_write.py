@@ -117,8 +117,29 @@ def _write_check_sync(args: WriteArgs) -> bool:
 
 
 def _write_sync(path: str, text: str, append: bool) -> None:
-    with Path(path).open("a" if append else "w", encoding="utf-8", newline="") as fh:
-        fh.write(text)
+    """Never leaves a half-written file (Phase 17 fault injection: disk full mid-write). A new
+    file is written next to the target and moved into place; a failed append is cut back."""
+    p = Path(path)
+    if append:
+        before = p.stat().st_size if p.exists() else None
+        try:
+            with p.open("a", encoding="utf-8", newline="") as fh:
+                fh.write(text)
+        except OSError:
+            if before is None:
+                p.unlink(missing_ok=True)
+            else:
+                os.truncate(p, before)
+            raise
+        return
+    tmp = p.with_name(f".{p.name}.jarvis-partial")
+    try:
+        with tmp.open("w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+        tmp.replace(p)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 class FsWriteText(Tool):

@@ -319,6 +319,24 @@ class Toggle(QAbstractButton):
             painter.drawRoundedRect(r, r.height() / 2, r.height() / 2)
         painter.end()
 
+
+def toggle_row(toggle: Toggle, text: str | None = None) -> QWidget:
+    """A switch with its label visible beside it (the label text toggles it too).
+
+    ``Toggle(label)`` only sets the accessible name; on its own the switch shows no text
+    (Phase 17 UI review: the Tasks, Agents and memory-card switches had no visible label)."""
+    row = QWidget()
+    lay = QHBoxLayout(row)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(10)
+    lay.addWidget(toggle)
+    label = Label(text or toggle.accessibleName())
+    label.setCursor(Qt.CursorShape.PointingHandCursor)
+    label.mousePressEvent = lambda _e: toggle.isEnabled() and toggle.toggle()  # type: ignore[method-assign]
+    lay.addWidget(label, 1)
+    row.label = label  # type: ignore[attr-defined]
+    return row
+
     def sizeHint(self) -> QSize:
         return QSize(40, 22)
 

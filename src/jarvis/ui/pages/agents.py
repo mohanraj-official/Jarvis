@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from jarvis.contracts.events import Event
-from jarvis.ui.components.basic import Button, Card, Label, Select, Toggle
+from jarvis.ui.components.basic import Button, Card, Label, Select, Toggle, toggle_row
 from jarvis.ui.components.feedback import StatusPill
 from jarvis.ui.context import UiContext
 from jarvis.ui.pages.common import PageBase
@@ -33,7 +33,7 @@ class AgentsPage(PageBase):
         self._visible = False
 
         how = Card()
-        hl = QVBoxLayout(how)
+        hl = how.body  # Card has its own layout (Phase 17: a second one left every card empty)
         hl.addWidget(Label("How requests are handled", "heading"))
         row = QHBoxLayout()
         row.addWidget(Label("Routing", "secondary"))
@@ -47,7 +47,7 @@ class AgentsPage(PageBase):
         hl.addLayout(row)
         self.planner = Toggle("Plan requests that need several agents (shown before anything runs)")
         self.planner.toggled.connect(self._planner_changed)
-        hl.addWidget(self.planner)
+        hl.addWidget(toggle_row(self.planner))
         self.body.addWidget(how)
 
         self.cards_box = QVBoxLayout()
@@ -58,7 +58,7 @@ class AgentsPage(PageBase):
             self._add_card(st)
 
         runs = Card()
-        rl = QVBoxLayout(runs)
+        rl = runs.body
         top = QHBoxLayout()
         top.addWidget(Label("Recent plan runs", "heading"))
         top.addStretch(1)
@@ -84,7 +84,7 @@ class AgentsPage(PageBase):
     def _add_card(self, st) -> None:
         spec = st.spec
         card = Card()
-        lay = QVBoxLayout(card)
+        lay = card.body
         top = QHBoxLayout()
         top.addWidget(Label(spec.name, "heading"))
         pill = StatusPill()

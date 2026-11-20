@@ -143,18 +143,22 @@ def route(text: str, available: set[str]) -> tuple[list[str], list[str]]:
     """Returns (groups matched, tool names offered), limited to ``available`` tools. When
     several groups match, tools are taken from each group in turn (each list is ordered by
     importance), so the limit never crowds one group out entirely."""
-    groups: list[str] = []
-    lists: list[list[str]] = []
-    for name, (rx, tools) in _COMPILED.items():
-        if rx.search(text):
-            groups.append(name)
-            lists.append([t for t in tools if t in available])
+    groups = [name for name, (rx, _tools) in _COMPILED.items() if rx.search(text)]
+    return groups, tools_for(groups, available)
+
+
+def tools_for(groups: list[str], available: set[str]) -> list[str]:
+    """The tools of ``groups`` that are in ``available``, interleaved and capped. Called again
+    with one agent's tools once the turn has an agent: other groups' tools must not use up
+    the limit (Phase 17: "Delete the temp files in project X" also matches the dev group, and
+    fs.delete fell off the list, so the files agent could not delete)."""
+    lists = [[t for t in _COMPILED[g][1] if t in available] for g in groups if g in _COMPILED]
     names: list[str] = []
     for i in range(max((len(x) for x in lists), default=0)):
         for x in lists:
             if i < len(x) and x[i] not in names:
                 names.append(x[i])
-    return groups, names[:MAX_TOOLS]
+    return names[:MAX_TOOLS]
 
 
 # -- agent routing (Phase 14, ADR-037) -------------------------------------------------------------

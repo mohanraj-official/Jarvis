@@ -26,7 +26,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from jarvis.contracts.errors import ErrorCode, ErrorInfo, JarvisError
+from jarvis.contracts.errors import ErrorCode, ErrorInfo, JarvisError, os_error_info
 from jarvis.contracts.tasks import TERMINAL_STATES, TaskSnapshot, TaskSpec, TaskState
 from jarvis.core.clock import Clock
 from jarvis.core.events import EventBus
@@ -537,6 +537,9 @@ class TaskManager:
         except JarvisError as exc:
             state = S.TIMED_OUT if exc.code is ErrorCode.TIMEOUT else S.FAILED
             self._finish(entry, state, error=exc.info)
+        except OSError as exc:  # Windows said no (disk full, access refused): not a JARVIS bug
+            log.warning("task %s failed: %s", entry.snap.id, exc)
+            self._finish(entry, S.FAILED, error=os_error_info(exc))
         except Exception as exc:
             trace_id = new_trace_id()
             log.exception("task %s crashed", entry.snap.id, extra={"trace_id": trace_id})

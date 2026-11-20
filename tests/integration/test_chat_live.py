@@ -106,9 +106,11 @@ async def test_live_answer_follow_up_title_and_stop(live) -> None:
     title = (await chat.get(conv.id)).title
     assert title and title != "New conversation"
     # 4. Stop a long answer mid-stream.
-    await chat.send(conv.id, "Write a 600-word essay about the history of Paris.")
-    await _wait(lambda: any(e.topic == "chat.token" and e.payload.get("conversation_id") == conv.id
-                            for e in events[-5:]), 120)  # fmt: skip
+    started = await chat.send(conv.id, "Write a 600-word essay about the history of Paris.")
+    # Wait for a token of *this* answer (Phase 17: tokens of the previous answer could satisfy
+    # a "last 5 events" check, and with the model still reloading the stop came before any word).
+    await _wait(lambda: any(e.topic == "chat.token" and e.payload.get("message_id") == started.assistant_message_id
+                            for e in events), 120)  # fmt: skip
     await asyncio.sleep(1.0)
     t0 = time.perf_counter()
     assert await chat.stop(conv.id)

@@ -22,8 +22,8 @@ PROFILE_HELP = {
     "fast": "Quick, light jobs (titles, routing).",
     "balanced": "Everyday chat and tools. Required for chat.",
     "quality": "Better answers, slower. Use with other apps closed.",
-    "vision": "Understanding images and the screen (phase 10).",
-    "embedding": "Semantic memory search (only if enabled, phase 8).",
+    "vision": "Understanding images and the screen.",
+    "embedding": "Semantic memory search (only if enabled).",
 }
 FIT_PILL = {
     "good": ("Good fit", "success"),

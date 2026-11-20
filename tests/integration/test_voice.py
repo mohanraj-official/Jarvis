@@ -228,6 +228,8 @@ async def env(paths, monkeypatch):
     FakePlayer.instances.clear()
     monkeypatch.setattr(audio_io, "Microphone", FakeMic)
     monkeypatch.setattr(audio_io, "Player", FakePlayer)
+    # FakeMic delivers sound only when a test feeds it; a real open microphone never pauses
+    monkeypatch.setattr(vs, "MIC_SILENT_S", 3600.0)
     e = Env()
     e.bus = EventBus()
     e.bus.attach_loop(asyncio.get_running_loop())
@@ -339,6 +341,30 @@ async def test_wake_word_keeps_mic_open_and_kill_switch_closes_it(env) -> None:
     await wait_for(lambda: transcripts(e) or e.svc.state is S.IDLE)
     await e.svc.disable()
     assert mic(e) is None and e.svc.state is S.OFF and not e.svc.stt.running
+
+
+async def test_unplugged_microphone_is_noticed_and_closed(env, monkeypatch) -> None:
+    """Phase 17 fault injection: the microphone stops delivering sound (USB headset pulled).
+    PortAudio simply stops calling back; JARVIS must notice, close it, show it closed and say
+    what to do, not keep "listening" to nothing."""
+    e = env
+    monkeypatch.setattr(vs, "MIC_CHECK_S", 0.05)
+    monkeypatch.setattr(vs, "MIC_SILENT_S", 0.3)
+    opened = []
+    e.bus.subscribe("voice.mic", lambda ev: opened.append(ev.payload["open"]))
+    e.svc.test_mic(True)  # the Voice page mic test keeps it open
+    await wait_for(lambda: opened)
+    assert mic(e) is not None and opened[-1] is True
+    for _ in range(5):  # sound arrives for a while...
+        e.svc._on_block(np.zeros(512, np.int16))
+        await asyncio.sleep(0.05)
+    assert e.svc.mic is not None
+    await wait_for(lambda: e.svc.mic is None)  # ...then nothing: unplugged
+    await wait_for(lambda: opened[-1] is False)
+    errors = [p for t, p in e.events if t == "voice.error"]
+    assert errors and "unplugged" in errors[-1]["message"] and errors[-1]["hint"]
+    assert opened[-1] is False and FakeMic.instances[-1].open is False
+    e.svc.test_mic(False)
 
 
 async def test_debug_recordings_are_off_by_default_and_purged(env, paths) -> None:

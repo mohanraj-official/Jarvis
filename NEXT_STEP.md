@@ -1,20 +1,20 @@
 # Next Step
 
-## Phase 17: Full integration and end-to-end testing
-Prompt: [prompts/17_INTEGRATION_AND_TESTING.md](prompts/17_INTEGRATION_AND_TESTING.md)
+## Phase 18: Desktop packaging and release (v1.0)
+Prompt: [prompts/18_PACKAGING_AND_RELEASE.md](prompts/18_PACKAGING_AND_RELEASE.md)
 
 ### Goal
-Prove JARVIS works as one product on this laptop:
-- run scenarios SC-01…SC-20, scripted and with the live model;
-- measure every NFR against its target;
-- run a multi-day soak test;
-- fix integration defects;
-- write a release-readiness report.
+Ship JARVIS v1.0 as a Windows application:
+- PyInstaller one-folder builds of `jarvis.exe`, `jarvis-elevated.exe` and the speech worker;
+- a per-user Inno Setup installer (no admin), Start-menu shortcut, optional start with Windows;
+- data in `%LOCALAPPDATA%\JARVIS`, bundled licences, an About dialog;
+- a smoke test on the built program, checksums and release notes.
 
 ### Prerequisites
-- [x] Phases 1–16 completed; `scripts\check.ps1` passes; no open High/Medium security findings.
-- [ ] Ollama running with the installed models for the live runs.
-- The soak test needs the laptop left running for several days (owner's choice of when).
+- [x] Phase 17 completed: all 20 scenarios have passing automated evidence; release-readiness report in `docs/REPORT_RELEASE_READINESS.md`.
+- [ ] **Owner sign-off** on the readiness report, including the cold-start decision (M17-06: accept 5.7 s, or make start-up faster as part of packaging).
+- [ ] Optional before release: the 8 h soak with the charger connected (M17-03).
+- [ ] Inno Setup installed by the owner (`winget install --id JRSoftware.InnoSetup -e`, free); `pyinstaller` as a dev-only package (asked first, with size and licence).
 
 ### How to start
 Say **START NEXT MODULE**.

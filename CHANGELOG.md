@@ -4,6 +4,24 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-20: Phase 17: Integration and end-to-end testing (v0.17.0)
+- **No new packages or downloads.** The version shown by the app is right again (it said 0.12.0 since Phase 12); a test now keeps it, `pyproject.toml` and this file in step.
+- **New tests:**
+  - all 20 user scenarios through the whole app with a scripted model (`tests/e2e`), with a check that every scenario has automated evidence;
+  - six scenarios with the real model, where model quality is recorded apart from code faults;
+  - performance targets measured on the real app (`tests/perf`);
+  - fault injection: the AI engine dying mid-answer, a full disk, an unplugged microphone.
+- **Soak test** (`scripts/soak_test.py`): the whole app under a mixed workload for hours, tracking memory, handles, threads, child processes, database size and GUI stalls (with what the GUI was doing at the time).
+- **Fixed (found by these tests):**
+  - the Tasks page kept a row for every finished task, so memory grew ~360 MB an hour under a busy workload; it now keeps the newest 300 on screen;
+  - "Delete the temp files in project X" could not delete: the word "project" also matched the coding tools, and the delete tool fell off the offered list;
+  - listing processes could fail at random (two listings at once) and froze the window for up to 1.4 s; it now takes one Windows snapshot in a few milliseconds;
+  - the AI engine stopping mid-answer showed "Something went wrong (RemoteProtocolError)"; it now says what happened and that Regenerate works, and keeps what had arrived;
+  - a full disk showed "Unexpected error: OSError" and left a half-written file; writes are now all-or-nothing and Windows errors are explained;
+  - an unplugged microphone went unnoticed; JARVIS now closes it and says so;
+  - the Agents page showed every card empty;
+  - switches on the Tasks and Agents pages and on memory cards had no visible label; some pages still mentioned development phases or features as "coming".
+
 ### 2026-11-20: Phase 16: Security hardening (v0.16.0)
 - **New (dev-only, owner-approved):** `hypothesis` for fuzzing. `pip-audit` was run once through a temporary environment (77 packages, no known vulnerabilities) and then removed.
 - **Emergency stop** (Ctrl+Alt+Shift+J, tray, or button): in 0.03–0.05 s JARVIS cancels every task, kills its helper processes, closes its browser, turns voice off and revokes this session's permissions. Nothing starts again until you press Resume. It works even when JARVIS is busy.

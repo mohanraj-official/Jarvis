@@ -44,6 +44,8 @@ from jarvis.voice.vad import FRAME, Endpointer, Event, StreamingVAD
 log = logging.getLogger(__name__)
 S = VoiceState
 PREROLL_BLOCKS = 10  # ~320 ms kept from before the recording starts (first syllable)
+MIC_CHECK_S = 1.0
+MIC_SILENT_S = 3.0  # ~90 blocks missing: the device is gone, not just quiet
 LEVEL_EVERY_S = 1 / 15
 WAKE_COOLDOWN_S = 2.0
 DEBUG_RETENTION_S = 24 * 3600
@@ -83,6 +85,8 @@ class VoiceService:
         self._preroll: deque[np.ndarray] = deque(maxlen=PREROLL_BLOCKS)
         self._vad_tail = np.zeros(0, dtype=np.int16)
         self._last_level = 0.0
+        self._last_block = 0.0  # when the open microphone last delivered sound
+        self._mic_watch: asyncio.Task[None] | None = None
         self._last_wake = 0.0
         self._testing_mic = False
         self._player: audio_io.Player | None = None
@@ -189,6 +193,9 @@ class VoiceService:
             await self.stop_speaking()
         if self.mic is not None:
             self.mic.stop()
+            self.mic = None
+        if self._mic_watch is not None:
+            self._mic_watch.cancel()
         await self.stt.stop()
 
     def _persist(self, enabled: bool) -> None:
@@ -230,6 +237,9 @@ class VoiceService:
             device = audio_io.find_device(self.settings.input_device, kind="input")
             try:
                 self.mic.start(device)
+                self._last_block = time.monotonic()
+                if self._mic_watch is None or self._mic_watch.done():
+                    self._mic_watch = self._spawn(self._watch_mic())
             except Exception as exc:
                 self.mic = None
                 msg = str(exc)
@@ -243,8 +253,31 @@ class VoiceService:
             self.mic = None
         self.bus.publish("voice.mic", {"open": self.mic is not None and self.mic.open})
 
+    async def _watch_mic(self) -> None:
+        """An open microphone sends a block every 32 ms. When it falls silent at the driver level
+        (unplugged USB/Bluetooth headset), PortAudio just stops calling back: close it, show it
+        closed and say so, instead of "listening" to nothing (Phase 17 fault injection)."""
+        while self.mic is not None and self.mic.open:
+            await asyncio.sleep(MIC_CHECK_S)
+            if self.mic is None or not self.mic.open:
+                return
+            if time.monotonic() - self._last_block > MIC_SILENT_S:
+                self.mic.stop()
+                self.mic = None
+                self._error(
+                    "The microphone stopped sending sound - it may have been unplugged.",
+                    "Plug it back in (or pick another one on the Voice page), then press the "
+                    "mic button or turn the wake word on again.",
+                )
+                if self.state is S.RECORDING:
+                    self._recording.clear()
+                    self.sm.to(S.IDLE)
+                self.bus.publish("voice.mic", {"open": False})
+                return
+
     def _on_block(self, block: np.ndarray) -> None:
         now = time.monotonic()
+        self._last_block = now
         if now - self._last_level >= LEVEL_EVERY_S:
             self._last_level = now
             self.bus.publish("voice.level", {"dbfs": round(audio_io.level_dbfs(block), 1)})
