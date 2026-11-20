@@ -45,7 +45,7 @@ PENDING ──► QUEUED ──► RUNNING ──► SUCCEEDED
 (app exit/crash while RUNNING/WAITING_APPROVAL/PAUSED) ──► INTERRUPTED (set at next startup)
 INTERRUPTED + resumable ──► (user Resume) ──► QUEUED with checkpoint
 ```
-Terminal: `SUCCEEDED, FAILED, TIMED_OUT, CANCELLED, INTERRUPTED` (INTERRUPTED may be resumed into a new run of the same task id with `attempt += 1`).
+Terminal: `SUCCEEDED, FAILED, TIMED_OUT, CANCELLED, INTERRUPTED`. INTERRUPTED (resume) and FAILED with a retryable error or TIMED_OUT (retry) may go back to QUEUED: a new run of the same task id with `attempt += 1` (Phase 15).
 Every transition is validated by a transition table (unit-tested) and written to `tasks` + `task_events` + `task.updated` event.
 
 ## 3. Scheduling
@@ -55,6 +55,19 @@ Every transition is validated by a transition table (unit-tested) and written to
 - **Exclusive heavy rule:** `llm` and `cpu_heavy` tasks may run together only if `ModelManager` reports the combined estimated RAM fits the budget; otherwise the lower-priority one waits (FR-TSK-002).
 - Interactive chat turns get priority 80 and may **preempt** queued background tasks (not running ones).
 - Resource policy (Phase 15): before starting `llm`/`cpu_heavy` tasks check battery and available RAM; if below thresholds, task stays `QUEUED` with message "Waiting: battery below 20 %" (user can override per task).
+
+### 3.1 Implemented (Phase 15, ADR-038)
+- **Where the gate sits:** the policy gate runs in `TaskManager._admit` before the slot is taken. It is synchronous, because an await there broke first-in-first-out within a priority. It is skipped for io/browser/elevated classes and for interactive work (priority ≥ 80): chat answers are never held back, since ModelManager already refuses models that do not fit.
+- **While a task waits:** it stays QUEUED with the reason as `progress_message` plus a `waiting` event. It is woken when any task finishes, on settings changes and on Start anyway, and re-checked at most every 30 s for battery and memory.
+- **Settings:** `tasks.policy_enabled`, `battery_min_percent` (20), `ram_min_gb` (1.5), `heavy_pair_min_gb` (3.0; llm + cpu_heavy side by side).
+- **Preemption:** priority slots (FIFO within a priority) let interactive work overtake queued, never running, tasks.
+- **Resume / retry:** kinds register a resumer `(record, checkpoint) → task function` (`memory.index`, `model.download`, `tool.media.transcribe|subtitles|summarize`).
+  - At start-up, tasks that were still waiting are queued again; running ones stay INTERRUPTED until the user resumes them.
+  - A damaged checkpoint leaves the task FAILED with a hint.
+  - Elevated tasks are never resumed or retried.
+  - Resumed tool tasks run through the executor again as UNTRUSTED (permissions re-checked, changes asked).
+- **Notifications:** `tasks.notifications.decide()` applies `TaskSnapshot.notify` (now stored, migration 0007): failures for on_failure/always, successes for always, steps never. Do Not Disturb suppresses Windows notifications only; a click opens the task.
+- **Retention:** `tasks.retention_days` (90). A daily `tasks.retention` task (priority 5) deletes finished top-level tasks with their steps and events.
 
 ## 4. Cancellation
 

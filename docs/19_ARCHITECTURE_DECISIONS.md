@@ -307,3 +307,18 @@ The core loop thread is now a daemon thread and aiosqlite's worker thread is mar
 - Agents are strict security boundaries, enforced twice.
 - Multi-agent requests cost one planner call (about 20–40 s) and one click.
 - Keyword routing misses unusual phrasings: the main assistant then handles them with the matched tools, as in Phase 13.
+
+### ADR-038 Task policy, resume and notifications (Phase 15, 2026-11-20)
+**Decision:**
+- A synchronous resource-policy gate before heavy background tasks start (battery, free memory, llm + cpu_heavy pairing), with event-driven wake-ups and a per-task "Start anyway". Interactive work is exempt.
+- Resume and retry rebuild a task from its record through a per-kind resumer, using the same task id with `attempt + 1`.
+  - Only kinds with a real checkpoint or an idempotent re-run register a resumer: indexing, model downloads, media transcription, subtitles and summaries.
+  - Plans, file batches and administrator tasks are re-run only by the user.
+- Notifications follow each task's `notify` value (stored in migration 0007) through Qt tray messages; no toast library is added, and a click opens the task. Do Not Disturb silences Windows notifications only.
+- History older than 90 days is purged daily.
+- `TaskSnapshot.notify` is added; CONTRACT_VERSION 0.3.1.
+
+**Consequences:**
+- No new dependencies.
+- Heavy work never drains a low battery unasked, and chat stays responsive.
+- After a crash, the long jobs that matter continue from their checkpoints, and nothing changes files without being asked again.

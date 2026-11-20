@@ -67,6 +67,14 @@ class TaskSettings(_Section):
     slots_browser: int = Field(default=1, ge=1, le=2)
     slots_elevated: int = Field(default=1, ge=1, le=1)
     cancel_grace_s: float = Field(default=3.0, ge=0.5, le=30.0)
+    # Resource policy (Phase 15, FR-TSK-006): heavy background tasks wait below these
+    policy_enabled: bool = True
+    battery_min_percent: int = Field(default=20, ge=0, le=100)
+    ram_min_gb: float = Field(default=1.5, ge=0.0, le=64.0)
+    heavy_pair_min_gb: float = Field(default=3.0, ge=0.0, le=64.0)  # llm + cpu_heavy side by side
+    # Notifications and history (FR-TSK-004/007)
+    do_not_disturb: bool = False  # no Windows notifications; the Tasks page still lists everything
+    retention_days: int = Field(default=90, ge=1, le=3650)
 
     def slots(self) -> dict[str, int]:
         return {

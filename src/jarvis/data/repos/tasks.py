@@ -14,7 +14,7 @@ from jarvis.data.db import Database
 _COLUMNS = (
     "id, parent_id, kind, title, status, resource_class, priority, progress, progress_message,"
     " requested_by, input_json, result_json, error_json, resumable, pausable, timeout_s, attempt,"
-    " created_at, started_at, finished_at"
+    " notify, created_at, started_at, finished_at"
 )
 
 
@@ -46,6 +46,7 @@ def _row_to_snapshot(row: sqlite3.Row) -> TaskSnapshot:
         pausable=bool(row["pausable"]),
         timeout_s=row["timeout_s"],
         attempt=row["attempt"],
+        notify=row["notify"],
         created_at=from_iso(row["created_at"]),
         started_at=from_iso(row["started_at"]) if row["started_at"] else None,
         finished_at=from_iso(row["finished_at"]) if row["finished_at"] else None,
@@ -55,10 +56,11 @@ def _row_to_snapshot(row: sqlite3.Row) -> TaskSnapshot:
 class TaskRepository:
     def __init__(self, db: Database) -> None:
         self.db = db
+        self.last_interrupted: dict[str, str] = {}  # id → status before the restart
 
     async def insert(self, snap: TaskSnapshot) -> None:
         await self.db.execute(
-            f"INSERT INTO tasks ({_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",  # noqa: S608
+            f"INSERT INTO tasks ({_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",  # noqa: S608
             (
                 snap.id,
                 snap.parent_id,
@@ -77,6 +79,7 @@ class TaskRepository:
                 int(snap.pausable),
                 snap.timeout_s,
                 snap.attempt,
+                snap.notify,
                 to_iso(snap.created_at),
                 _iso(snap.started_at),
                 _iso(snap.finished_at),
@@ -161,6 +164,48 @@ class TaskRepository:
         )
         return [_row_to_snapshot(r) for r in rows]
 
+    async def query(self, statuses: set[TaskState] | None = None, *, kind_like: str | None = None,
+                    text: str | None = None, top_level: bool = False, limit: int = 200) -> list[TaskSnapshot]:  # fmt: skip
+        """Tasks for the Tasks page (newest first): by state, kind prefix and title text."""
+        where, args = [], []
+        if statuses:
+            where.append(f"status IN ({','.join('?' * len(statuses))})")
+            args += [s.value for s in statuses]
+        if kind_like:
+            where.append("kind LIKE ?")
+            args.append(kind_like.replace("%", "") + "%")
+        if text:
+            where.append("title LIKE ?")
+            args.append("%" + text.replace("%", "") + "%")
+        if top_level:
+            where.append("parent_id IS NULL")
+        sql = f"SELECT {_COLUMNS} FROM tasks"  # noqa: S608
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        rows = await self.db.fetchall(sql + " ORDER BY created_at DESC LIMIT ?", (*args, limit))
+        return [_row_to_snapshot(r) for r in rows]
+
+    async def purge_finished(self, before_iso: str, terminal: set[TaskState]) -> int:
+        """Delete finished top-level tasks (and, by cascade, their children and events) that
+        ended before ``before_iso``. Returns how many top-level tasks were removed."""
+        marks = ",".join("?" * len(terminal))
+        async with self.db.transaction() as tx:
+            rows = await tx.fetchall(
+                f"SELECT id FROM tasks WHERE parent_id IS NULL AND status IN ({marks})"  # noqa: S608
+                " AND finished_at IS NOT NULL AND finished_at < ?",
+                (*[s.value for s in terminal], before_iso),
+            )
+            ids = [r["id"] for r in rows]
+            for i in range(0, len(ids), 200):
+                chunk = ids[i : i + 200]
+                q = ",".join("?" * len(chunk))
+                sub = f"SELECT id FROM tasks WHERE parent_id IN ({q})"  # noqa: S608
+                await tx.execute(f"DELETE FROM task_events WHERE task_id IN ({sub})", chunk)  # noqa: S608
+                await tx.execute(f"DELETE FROM task_events WHERE task_id IN ({q})", chunk)  # noqa: S608
+                await tx.execute(f"DELETE FROM tasks WHERE parent_id IN ({q})", chunk)  # noqa: S608
+                await tx.execute(f"DELETE FROM tasks WHERE id IN ({q})", chunk)  # noqa: S608
+        return len(ids)
+
     async def mark_interrupted(self) -> list[str]:
         """Mark every non-terminal task as interrupted (called once at startup)."""
         active = [s.value for s in ACTIVE_STATES]
@@ -172,6 +217,7 @@ class TaskRepository:
                 active,
             )
             ids = [r["id"] for r in rows]
+            self.last_interrupted = {r["id"]: r["status"] for r in rows}
             for r in rows:
                 await tx.execute(
                     "UPDATE tasks SET status='interrupted', finished_at=? WHERE id=?",

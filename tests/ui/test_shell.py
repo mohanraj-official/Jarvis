@@ -154,7 +154,7 @@ def test_tasks_page_runs_real_check_and_lists_history(desktop, qtbot) -> None:
     qtbot.waitUntil(lambda: row.pill.text() == "Succeeded", timeout=5000)
     assert row.snap.result["database"] == "ok"
     page.show_detail(row.task_id)
-    qtbot.waitUntil(lambda: "running → succeeded" in page.detail.events.text(), timeout=3000)
+    qtbot.waitUntil(lambda: "finished" in page.detail.events.text(), timeout=3000)
 
 
 def test_tasks_page_cancel_button(desktop, qtbot) -> None:
@@ -169,8 +169,8 @@ def test_tasks_page_cancel_button(desktop, qtbot) -> None:
         return await services.tasks.submit(TaskSpec(kind="test.forever", title="Long job"), forever)
 
     desktop.bridge.call(submit())
-    qtbot.waitUntil(lambda: len(page.active.rows) == 1, timeout=3000)
-    row = next(iter(page.active.rows.values()))
+    qtbot.waitUntil(lambda: len(page.running.rows) == 1, timeout=3000)
+    row = next(iter(page.running.rows.values()))
     qtbot.waitUntil(lambda: row.message.text() == "waiting", timeout=3000)
     assert desktop.window.header.tasks_btn.text() == "1 task running"
     qtbot.mouseClick(row.cancel_btn, Qt.MouseButton.LeftButton)

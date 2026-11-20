@@ -139,6 +139,17 @@ class SystemMonitorPage(PageBase):
         self._disk_rows: dict[str, tuple[Label, QProgressBar]] = {}
         self.body.addWidget(self.disks_card)
 
+        # Phase 15 (FR-TSK-006): what the task policy sees and decides
+        self.policy_card = Card()
+        self.policy_card.body.addWidget(Label("BACKGROUND TASKS", "caption"))
+        self.policy_status = Label("", "body")
+        self.policy_status.setWordWrap(True)
+        self.policy_card.body.addWidget(self.policy_status)
+        self.policy_rules = Label("", "muted")
+        self.policy_rules.setWordWrap(True)
+        self.policy_card.body.addWidget(self.policy_rules)
+        self.body.addWidget(self.policy_card)
+
         self.ext_card = Card()
         self.ext_card.body.addWidget(Label("EXTERNAL TOOLS", "caption"))
         self.ext_grid = QGridLayout()
@@ -254,6 +265,38 @@ class SystemMonitorPage(PageBase):
                 f"{d['mount']}  ·  {human_bytes(d['free'])} free of {human_bytes(d['total'])}"
             )
             bar.setValue(int(d["percent"] * 10))
+        self._show_policy(s)
+
+    def _show_policy(self, s: dict[str, Any]) -> None:
+        cfg = self.ctx.settings.tasks
+        tasks = self.ctx.services.tasks
+        waiting = [x for x in tasks.list(active_only=True)
+                   if x.status.value == "queued" and (x.progress_message or "").startswith("Waiting")]  # fmt: skip
+        running = [
+            x
+            for x in tasks.list(active_only=True)
+            if x.status.value == "running" and x.parent_id is None
+        ]
+        b = s["battery"]
+        low_battery = b is not None and not b["plugged"] and b["percent"] < cfg.battery_min_percent
+        low_ram = s["ram_available"] / 2**30 < cfg.ram_min_gb
+        if not cfg.policy_enabled:
+            status = "Resource policy is off: heavy tasks always start."
+        elif low_battery or low_ram:
+            why = ", ".join(x for x in (
+                f"battery {b['percent']:.0f} % on battery" if low_battery else "",
+                f"only {human_bytes(s['ram_available'])} free" if low_ram else "") if x)  # fmt: skip
+            status = f"Heavy background tasks are held back ({why})."
+        else:
+            status = "Heavy background tasks may start."
+        status += f" {len(running)} running · {len(waiting)} waiting for resources."
+        self.policy_status.setText(status)
+        self.policy_rules.setText(
+            f"Rules: AI-model and heavy tasks you did not start interactively wait while unplugged "
+            f"below {cfg.battery_min_percent} % or with less than {cfg.ram_min_gb:g} GB free, and run "
+            f"side by side only with {cfg.heavy_pair_min_gb:g} GB free. A waiting task can be started "
+            "anyway from the Tasks page. Chat answers are never held back."
+        )
 
     def on_shown(self) -> None:
         self.refresh()

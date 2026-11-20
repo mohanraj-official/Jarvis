@@ -74,3 +74,5 @@ Limitations known at Phase 0. Runtime bugs go to `KNOWN_ISSUES.md`; this file co
 | LIM-51 | Requests are routed by keywords (95.6 % on the fixed set): unusual wording can reach the main assistant instead of a specialist, or produce a plan where one turn would do. The model router (78 % with qwen3:4b, 1.8 s per request) is optional | Plans never run without your Run; specialists only narrow tools |
 | LIM-52 | A plan is fixed once written: if a step's result shows a better way, JARVIS does not change the plan by itself | Cancel and ask again with what you learned |
 | LIM-53 | Steps run one after another (one model at a time on this laptop) | — |
+| LIM-54 | Battery and memory are re-checked at most every 30 s while a task waits (a finishing task wakes it at once) | Start anyway |
+| LIM-55 | Only tasks with their own checkpoint (indexing, model downloads, media transcription) resume after a restart; others must be started again | — |

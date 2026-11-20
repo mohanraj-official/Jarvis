@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from jarvis.agents.orchestrator import Orchestrator
@@ -45,6 +45,8 @@ from jarvis.security.elevation.client import ElevationClient, is_elevated
 from jarvis.security.service import SecurityService
 from jarvis.security.web_policy import WebPolicy
 from jarvis.tasks.manager import TaskManager
+from jarvis.tasks.policy import PolicySettings, ResourcePolicy
+from jarvis.tasks.retention import RetentionScheduler
 from jarvis.tools.builtin import builtin_tools
 from jarvis.tools.builtin.cmd_templates import load_templates
 from jarvis.tools.builtin.dev import dev_tools
@@ -53,7 +55,7 @@ from jarvis.tools.builtin.media import media_tools
 from jarvis.tools.builtin.memory import memory_tools
 from jarvis.tools.builtin.vision import vision_tools
 from jarvis.tools.builtin.web import web_tools
-from jarvis.tools.executor import ToolExecutor
+from jarvis.tools.executor import RESUMABLE_TOOLS, ToolExecutor
 from jarvis.tools.limits import Limits
 from jarvis.tools.registry import ToolRegistry
 from jarvis.tools.undo import UndoStore
@@ -92,6 +94,9 @@ class Services:
     interrupted_tasks: list[str]
     media: MediaService | None = None
     agents: Orchestrator | None = None
+    retention: RetentionScheduler | None = None
+    resumable_tasks: list[str] = field(default_factory=list)  # interrupted, can be resumed
+    requeued_tasks: list[str] = field(default_factory=list)  # waiting at exit, queued again
 
     async def close(self) -> None:
         """Ordered, time-bounded shutdown: tasks → child processes → database.
@@ -111,6 +116,8 @@ class Services:
         except Exception:
             log.exception("browser did not close cleanly")
         grace = min(self.settings.runtime.shutdown_timeout_s, 3.0)
+        if self.retention is not None:
+            await self.retention.stop()
         try:
             await asyncio.wait_for(self.tasks.shutdown(grace=grace), grace + 2.0)
         except Exception:
@@ -146,11 +153,19 @@ async def build_services(
     procs = ProcessSupervisor()
     externals = ExternalsRegistry(procs, overrides=settings.externals.model_dump())
     capabilities = CapabilityRegistry(bus)
+
+    def policy_settings() -> PolicySettings:
+        s = store.current.tasks if store is not None else settings.tasks
+        return PolicySettings(
+            s.policy_enabled, s.battery_min_percent, s.ram_min_gb, s.heavy_pair_min_gb
+        )
+
     tasks = TaskManager(
         bus,
         TaskRepository(db),
         slots=settings.tasks.slots(),
         cancel_grace_s=settings.tasks.cancel_grace_s,
+        policy=ResourcePolicy(policy_settings),
     )
     interrupted = await tasks.start()
     if store is None:  # headless callers without a settings file on hand
@@ -292,6 +307,22 @@ async def build_services(
     )
     chat.orchestrator = orchestrator
     dev.executor = executor
+    # Phase 15: tasks that can be rebuilt after a restart, then re-queue what was still waiting
+    tasks.register_resumer("memory.index", indexer.resumer)
+    tasks.register_resumer("model.download", models.download_resumer)
+    for name in RESUMABLE_TOOLS:
+        tasks.register_resumer(f"tool.{name}", executor.resumer)
+    requeued = await tasks.recover()
+    resumable = []
+    for task_id in interrupted:
+        snap = await tasks.repo.get(task_id) if task_id not in requeued else None
+        if snap is not None and tasks.can_resume(snap):
+            resumable.append(task_id)
+    retention = RetentionScheduler(tasks, lambda: store.current.tasks.retention_days)
+    retention.start()
+    loop = asyncio.get_running_loop()
+    store.subscribe(lambda _s, changed: loop.call_soon_threadsafe(tasks.wake)
+                    if any(k.startswith("tasks.") for k in changed) else None)  # fmt: skip
     capabilities.set(
         "system_agent",
         CapabilityStatus.EXPERIMENTAL if security.loaded.safe_mode else CapabilityStatus.AVAILABLE,
@@ -323,6 +354,9 @@ async def build_services(
         image_assets=image_assets,
         media=media,
         agents=orchestrator,
+        retention=retention,
+        resumable_tasks=resumable,
+        requeued_tasks=requeued,
         migration=report,
         interrupted_tasks=interrupted,
     )

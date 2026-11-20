@@ -75,6 +75,7 @@ class TaskSnapshot(BaseModel):
     pausable: bool = False
     timeout_s: float | None = None
     attempt: int = 1
+    notify: Literal["never", "on_failure", "always"] = "on_failure"
     created_at: datetime
     started_at: datetime | None = None
     finished_at: datetime | None = None

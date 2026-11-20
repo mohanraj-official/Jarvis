@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Last updated | 2026-11-20 |
-| Current phase | **Phase 14: Multi-agent orchestration. Completed** |
+| Current phase | **Phase 15: Background task manager and notifications. Completed** |
 | Current module | None in progress |
-| Next phase | Phase 15: Background task manager and notifications (see `NEXT_STEP.md`) |
-| Overall implementation status | MVP plus browser automation and personal memory: JARVIS chats, acts on the laptop through tools, searches and reads the web in its own Chrome window, remembers what you choose, and talks: push-to-talk or "Hey Jarvis", local speech recognition (English and Tamil) and spoken answers, and looks at the screen or images when asked (Windows OCR + a local vision model, every capture visible, password managers never captured). It also works on code projects you register: reviewed patches with backups, tests, templates and git (push asked every time). Every action is checked, approved where needed and audited; voice never approves anything. It edits images in batches (convert, resize, enhance, remove backgrounds), never overwriting originals. It converts, cuts, joins and compresses audio and video with FFmpeg, transcribes recordings, makes subtitles and summaries, and saves speech to files. Requests go to specialist agents with only their own tools, and multi-step work across agents is shown as a plan you run. The background task manager is next |
+| Next phase | Phase 16: Security hardening (see `NEXT_STEP.md`) |
+| Overall implementation status | MVP plus browser automation and personal memory: JARVIS chats, acts on the laptop through tools, searches and reads the web in its own Chrome window, remembers what you choose, and talks: push-to-talk or "Hey Jarvis", local speech recognition (English and Tamil) and spoken answers, and looks at the screen or images when asked (Windows OCR + a local vision model, every capture visible, password managers never captured). It also works on code projects you register: reviewed patches with backups, tests, templates and git (push asked every time). Every action is checked, approved where needed and audited; voice never approves anything. It edits images in batches (convert, resize, enhance, remove backgrounds), never overwriting originals. It converts, cuts, joins and compresses audio and video with FFmpeg, transcribes recordings, makes subtitles and summaries, and saves speech to files. Requests go to specialist agents with only their own tools, and multi-step work across agents is shown as a plan you run. Long work waits for battery and memory, resumes after a crash where it can, and notifies you as you choose. Security hardening is next |
 
 ## Completed
 | Phase | Deliverable | Evidence |
@@ -26,6 +26,7 @@
 | 12 | Image tools: convert/compress/strip metadata, resize, rotate/flip/crop, enhance, classic 2× enlarge, background removal (ISNet, ~1 s/photo, IoU ≥ 0.989 on synthetic fixtures); batches ≤ 500 with preview, progress, cancel; never overwrites (`-jarvis`); thumbnails + before/after in chat; generation only via a user-run ComfyUI, honest answer otherwise (SC-20) | `tests/manual/phase12.md` |
 | 13 | Audio & video: FFmpeg 9.0.2 (owner-approved) presets for convert/trim/extract/thumbnail/join/compress, loudness normalise; file transcription (16.5× real time base.en, 4.3× small; checkpoint/resume); SRT/VTT subtitles ≤ 2×42 chars + burn-in (SC-14 WER 3.3 %); map-reduce summaries; speech to MP3/WAV; cancel 0.05 s (SC-16); progress with ETA and transcript viewer in chat; video/music generation stated as impossible (FR-MED-008) | `tests/manual/phase13.md` |
 | 14 | Multi-agent orchestration: 9 agents in `config/agents.toml` (validated at start-up); instant keyword routing (95.6 % on 68 requests; model routing measured at 78 % / 1.8 s and kept optional, ADR-037); each turn limited to its agent's tools, enforced by the executor; plan cards for multi-agent work (Run / Edit / Retry / Skip / Cancel, nothing runs before Run, steps as child tasks with verification, hand-off with trust labels, SC-19 safe); loop detection and retries; traces; Agents page | `tests/manual/phase14.md` |
+| 15 | Background tasks: battery/memory policy for heavy background work (interactive never held back; Start anyway), llm + cpu_heavy memory rule, priority preemption of queued work; waiting tasks re-queued after a restart; resume from checkpoints (indexing, model downloads, media transcription; SC-17 crash test) and retry (attempt counter); notifications per task setting with Do Not Disturb, click opens the task; 90-day history cleanup; Tasks page (Running/Queued/History, filters, bulk cancel, ETA, detail drawer); System Monitor policy panel | `tests/manual/phase15.md` |
 
 ## Installed models (owner-approved)
 | Profile | Model | Size | License | Measured |
@@ -34,8 +35,8 @@
 | Fast | qwen3:1.7b | 1.36 GB | Apache-2.0 | 20–26 tokens/s · first token 0.24–0.29 s · 1.9 GB RAM |
 
 ## Test status (last run 2026-11-19, `scripts\check.ps1`)
-- Unit 590 · architecture 1 089 · integration 229 · contract 214 · security 112 · UI 245 → **2 479 tests**. Final full run: **2 478 passed, 1 failed**: the live web-search scenario SC-06, because Bing returned unrelated results twice (LIM-26). Re-run on its own: **passed** (search, open and read all succeeded). Timing pass: 3 passed. Earlier runs found and fixed: an over-broad "write"/"press" route (the essay timing test), a shutdown race in the chat's error toast, and the static `.run(` rule for agents
-- Wall-clock pass without coverage: real-model 1 100-token stream, longest GUI gap 21 ms (limit 100); GUI gap while 30 s of speech is transcribed 14 ms; memory search with 10 k memories + 100 k messages ≤ 189 ms (limit 300 ms).
+- Unit 611 · architecture 1 110 · integration 238 · contract 214 · security 112 · UI 252 → **2 537 passed, 0 failed, 0 skipped**, including the live tests (real model, real desktop, real Chrome, SC-17 crash/resume)
+- Wall-clock pass without coverage: real-model 1 100-token stream, longest GUI gap 22 ms (limit 100); GUI gap while 30 s of speech is transcribed 1 ms; memory search with 10 k memories + 100 k messages ≤ 76 ms (limit 300 ms).
 - ruff check PASS · ruff format PASS · coverage 85 %.
 
 ## Chat performance (measured, qwen3:4b-instruct)
@@ -48,9 +49,9 @@ Nothing.
 None.
 
 ## Outstanding issues
-See `KNOWN_ISSUES.md` (KI-001…KI-045). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
+See `KNOWN_ISSUES.md` (KI-001…KI-048). KI-001 (estimates) and KI-003 (iGPU unknown) are now answered by measurements:
 - The iGPU is 38 % slower than the CPU, so it stays off.
-- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) Phase 7 M7-03…06, Phase 8 M8-03…08 (M8-08 is the ADR-009 search evaluation) Phase 9 M9-03…08 (your voice: push-to-talk, kill switch, wake word over 30 min, Tamil, barge-in, conversation mode) Phase 10 M10-03…06 (SC-09 by voice, screenshot questions, exclusions, viewer) Phase 11 M11-03…06 (FastAPI project, fix loop, commit/push, optional GitHub) and Phase 12 M12-03…05 (real product photos, convert/strip, honest video answer) Phase 13 M13-03…07 (real lecture subtitles, Tamil transcript, meeting summary, WhatsApp compress, honest music/video answer) and Phase 14 M14-03…06 (run a real plan, edit a plan, agent switch, model routing).
+- Owner checks are still pending: Phase 2 M2-01…07, Phase 3 M3-05/06, Phase 4 M4-02…07, Phase 5 M5-02…07, Phase 6 M6-02…06 (M6-03 installs 7-Zip and needs your OK) Phase 7 M7-03…06, Phase 8 M8-03…08 (M8-08 is the ADR-009 search evaluation) Phase 9 M9-03…08 (your voice: push-to-talk, kill switch, wake word over 30 min, Tamil, barge-in, conversation mode) Phase 10 M10-03…06 (SC-09 by voice, screenshot questions, exclusions, viewer) Phase 11 M11-03…06 (FastAPI project, fix loop, commit/push, optional GitHub) and Phase 12 M12-03…05 (real product photos, convert/strip, honest video answer) Phase 13 M13-03…07 (real lecture subtitles, Tamil transcript, meeting summary, WhatsApp compress, honest music/video answer) Phase 14 M14-03…06 (run a real plan, edit a plan, agent switch, model routing) and Phase 15 M15-03…06 (battery gate unplugged, resume after ending JARVIS, download notification, Do Not Disturb).
 
 ## Owner actions
 - Optional quick checks in `tests/manual/phase02.md` and `tests/manual/phase03.md`.
@@ -58,8 +59,8 @@ See `KNOWN_ISSUES.md` (KI-001…KI-045). KI-001 (estimates) and KI-003 (iGPU unk
 - Optional quick checks in `tests/manual/phase05.md` (M5-02…07).
 - Choose authorised folders: the first-run dialog appears at the next start (KI-021).
 - Decide on M6-03 (real UAC install of 7-Zip) before or after Phase 7.
-- Phase 15 needs no downloads. Optional now: add the Windows Tamil voice (Settings → Time & language → Language → Tamil → Speech).
-- Git: Phases 0–13 are on GitHub (`mohanraj-official/Jarvis`). Phase 14 is not committed yet.
+- Phase 16 needs no downloads (a licence-audit tool would be asked first). Optional now: add the Windows Tamil voice (Settings → Time & language → Language → Tamil → Speech).
+- Git: Phases 0–14 are on GitHub (`mohanraj-official/Jarvis`). Phase 15 is not committed yet.
 
 ## Module status overview
 | Phase | Module | Status |
@@ -78,7 +79,7 @@ See `KNOWN_ISSUES.md` (KI-001…KI-045). KI-001 (estimates) and KI-003 (iGPU unk
 | 12 | Image | **Implemented & tested** (ISNet background removal; AI upscale deferred; local generation skipped by owner; ComfyUI optional) |
 | 13 | Audio & video | **Implemented & tested** (FFmpeg 9.0.2; synthetic speech only so far; video/music generation: Unavailable (hardware)) |
 | 14 | Orchestration | **Implemented & tested** (9 agents; keyword routing 95.6 %; plans with Run/Edit/Retry/Skip/Cancel; plan run with the real model is an owner check) |
-| 15 | Task manager (completion) | Planned (next) |
-| 16 | Security hardening | Planned |
+| 15 | Task manager (completion) | **Implemented & tested** (battery/memory policy, resume/retry, notifications, retention) |
+| 16 | Security hardening | Planned (next) |
 | 17 | Integration & E2E | Planned |
 | 18 | Packaging | Planned |

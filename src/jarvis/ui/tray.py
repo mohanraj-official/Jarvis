@@ -27,6 +27,7 @@ class TrayController(QObject):
     toggle_floating = Signal()
     quit_requested = Signal()
     voice_toggled = Signal()
+    message_clicked = Signal(str)  # the task id of the last notification ("" if none)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -34,6 +35,8 @@ class TrayController(QObject):
         self._state: TrayState = "idle"
         self._detail = ""
         self.tray = QSystemTrayIcon(self)
+        self.last_task_id = ""
+        self.tray.messageClicked.connect(lambda: self.message_clicked.emit(self.last_task_id))
         self.menu = QMenu(parent)
         self.act_open = QAction("Open JARVIS", self.menu)
         self.act_open.triggered.connect(self.open_main)
@@ -88,7 +91,9 @@ class TrayController(QObject):
             tip += f" — {self._detail}"
         self.tray.setToolTip(tip)
 
-    def notify(self, title: str, body: str, tone: str = "info", timeout_ms: int = 5000) -> None:
+    def notify(self, title: str, body: str, tone: str = "info", timeout_ms: int = 5000,
+               task_id: str = "") -> None:  # fmt: skip
+        self.last_task_id = task_id
         if self.available and self.tray.isVisible():
             self.tray.showMessage(title, body, _TONE_ICON.get(tone, _TONE_ICON["info"]), timeout_ms)
 

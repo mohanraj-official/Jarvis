@@ -7,7 +7,13 @@ Runs on the core asyncio loop. Responsibilities in Phase 1:
 - pause/resume for tasks that declare ``pausable``;
 - marking leftover tasks ``interrupted`` at startup.
 
-Phase 15 adds queue persistence/resume, resource policy (battery/RAM) and notifications.
+Phase 15 adds:
+- a resource policy gate before heavy background tasks start (battery, free memory, llm +
+  cpu_heavy side by side), with event-driven wake-ups and a per-task "start anyway";
+- resume of interrupted tasks and retry of failed ones (same id, ``attempt`` + 1) for kinds that
+  register a *resumer* (a function that rebuilds the task from its record and checkpoint);
+- re-queueing of tasks that were still waiting when JARVIS closed.
+Elevated tasks are never resumed or retried automatically: they need a fresh request (and UAC).
 """
 
 from __future__ import annotations
@@ -27,11 +33,14 @@ from jarvis.core.events import EventBus
 from jarvis.core.ids import new_id, new_trace_id
 from jarvis.data.repos.tasks import TaskRepository
 from jarvis.tasks.context import TaskContext
+from jarvis.tasks.policy import HEAVY, INTERACTIVE_PRIORITY, ResourcePolicy
 from jarvis.tasks.slots import PrioritySlots
 
 log = logging.getLogger(__name__)
 
 TaskFn = Callable[[TaskContext], Awaitable[dict[str, Any] | None]]
+# (stored record, checkpoint) → task function, or None if the task cannot be rebuilt
+Resumer = Callable[[TaskSnapshot, dict[str, Any] | None], Awaitable[TaskFn | None]]
 
 S = TaskState
 TRANSITIONS: dict[TaskState, frozenset[TaskState]] = {
@@ -53,8 +62,8 @@ TRANSITIONS: dict[TaskState, frozenset[TaskState]] = {
     S.CANCELLING: frozenset({S.CANCELLED, S.SUCCEEDED, S.FAILED, S.TIMED_OUT}),
     S.CANCELLED: frozenset(),
     S.SUCCEEDED: frozenset(),
-    S.FAILED: frozenset(),
-    S.TIMED_OUT: frozenset(),
+    S.FAILED: frozenset({S.QUEUED}),  # retry (Phase 15)
+    S.TIMED_OUT: frozenset({S.QUEUED}),  # retry (Phase 15)
     S.INTERRUPTED: frozenset({S.QUEUED}),  # resume (Phase 15)
 }
 
@@ -80,6 +89,7 @@ class _Entry:
     aio_task: asyncio.Task[None] | None = None
     cancel_requested: bool = False
     forced: bool = False
+    override: bool = False  # "start anyway" despite the resource policy
     children: set[str] = field(default_factory=set)
 
 
@@ -119,6 +129,8 @@ class TaskManager:
         progress_hz: float = 4.0,
         cancel_grace_s: float = 3.0,
         clock: Clock | None = None,
+        policy: ResourcePolicy | None = None,
+        recheck_s: float = 30.0,
     ) -> None:
         self.bus = bus
         self.repo = repo
@@ -131,6 +143,10 @@ class TaskManager:
         self._writer: asyncio.Task[None] | None = None
         self._accepting = False
         self._background: set[asyncio.Task[Any]] = set()
+        self.policy = policy
+        self.recheck_s = recheck_s
+        self._wake = asyncio.Event()
+        self._resumers: dict[str, Resumer] = {}
 
     # -- lifecycle ----------------------------------------------------------------------
     async def start(self) -> list[str]:
@@ -194,6 +210,7 @@ class TaskManager:
             resumable=spec.resumable,
             pausable=spec.pausable,
             timeout_s=spec.timeout_s,
+            notify=spec.notify,
             created_at=self.clock.now(),
         )
         entry = _Entry(
@@ -261,6 +278,181 @@ class TaskManager:
             entry.ctx.resume_gate.set()
         return entry.snap
 
+    # -- resource policy (Phase 15) -------------------------------------------------------------
+    def wake(self) -> None:
+        """Re-check waiting tasks now (a task finished, settings changed, start anyway)."""
+        old, self._wake = self._wake, asyncio.Event()
+        old.set()
+
+    def _running_classes(self) -> set[str]:
+        busy = {S.RUNNING, S.WAITING_APPROVAL, S.PAUSED, S.CANCELLING}
+        return {e.spec.resource_class for e in self._entries.values() if e.snap.status in busy}
+
+    async def _admit(self, entry: _Entry) -> None:
+        """Hold a heavy task in QUEUED while the policy says no; its reason is shown."""
+        if (
+            self.policy is None
+            or entry.spec.resource_class not in HEAVY
+            or entry.spec.priority >= INTERACTIVE_PRIORITY
+        ):
+            return  # fast path: no check, no await (keeps first-in-first-out within a priority)
+        shown: str | None = None
+        while not entry.override:
+            # synchronous on purpose: psutil reads take well under 1 ms, and an await here would let
+            # same-priority tasks reach their slot out of order (found by the fairness test)
+            reason = self.policy.check(
+                entry.spec.resource_class, entry.spec.priority, self._running_classes()
+            )
+            if reason is None:
+                break
+            if reason != shown:
+                shown = reason
+                entry.snap = entry.snap.model_copy(update={"progress_message": reason})
+                self._persist("update", entry.snap)
+                self._persist("event", (entry.snap.id, "waiting", {"reason": reason}))
+                self.bus.publish("task.updated", entry.snap)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._wake.wait(), self.recheck_s)
+        if shown is not None:
+            entry.snap = entry.snap.model_copy(update={"progress_message": None})
+            self.bus.publish("task.updated", entry.snap)
+
+    async def start_anyway(self, task_id: str) -> TaskSnapshot:
+        entry = self._require(task_id)
+        if entry.snap.status is not S.QUEUED:
+            raise JarvisError.of(ErrorCode.CONFLICT, "Only a waiting task can be started early.")
+        entry.override = True
+        self._persist("event", (task_id, "override", {"by": "user"}))
+        self.wake()
+        return entry.snap
+
+    # -- resume / retry (Phase 15) ---------------------------------------------------------------
+    def register_resumer(self, kind: str, resumer: Resumer) -> None:
+        """``kind`` may end in ``*`` (prefix). The resumer rebuilds the task function from the
+        stored record and checkpoint, or returns None when it cannot."""
+        self._resumers[kind] = resumer
+
+    def resumer_for(self, kind: str) -> Resumer | None:
+        if kind in self._resumers:
+            return self._resumers[kind]
+        best = [k for k in self._resumers if k.endswith("*") and kind.startswith(k[:-1])]
+        return self._resumers[max(best, key=len)] if best else None
+
+    def can_resume(self, snap: TaskSnapshot) -> bool:
+        return (snap.status in (S.INTERRUPTED, S.FAILED, S.TIMED_OUT) and snap.parent_id is None
+                and snap.resource_class != "elevated" and self.resumer_for(snap.kind) is not None
+                and (snap.status is not S.FAILED or (snap.error is not None and snap.error.retryable)))  # fmt: skip
+
+    async def resume_task(self, task_id: str, *, reason: str = "resume") -> TaskHandle:
+        """Run an interrupted task again (resume) or a failed/timed-out one (retry): same id,
+        ``attempt`` + 1, from its checkpoint where the kind keeps one."""
+        snap = self.get(task_id) or (
+            await self.repo.get(task_id) if self.repo is not None else None
+        )
+        if snap is None:
+            raise JarvisError.of(ErrorCode.NOT_FOUND, "That task no longer exists.")
+        if snap.resource_class == "elevated":
+            raise JarvisError.of(ErrorCode.POLICY_VIOLATION,
+                                 "Administrator tasks are never resumed automatically.",
+                                 hint="Ask for it again; Windows will ask for permission again.")  # fmt: skip
+        if snap.status not in (S.INTERRUPTED, S.FAILED, S.TIMED_OUT):
+            raise JarvisError.of(
+                ErrorCode.CONFLICT, f"A {snap.status.value} task cannot be resumed."
+            )
+        if snap.status is S.FAILED and not (snap.error and snap.error.retryable):
+            raise JarvisError.of(ErrorCode.CONFLICT, "This failure is not temporary, so retrying would fail again.",
+                                 hint="Fix the cause shown in the details, then start it again.")  # fmt: skip
+        resumer = self.resumer_for(snap.kind)
+        if resumer is None or snap.parent_id is not None:
+            raise JarvisError.of(
+                ErrorCode.CONFLICT, "This kind of task cannot be resumed; start it again."
+            )
+        checkpoint = None
+        if self.repo is not None:
+            try:
+                checkpoint = await self.repo.get_checkpoint(task_id)
+            except ValueError:
+                await self._fail_record(
+                    snap, "The task's saved progress is damaged, so it cannot be resumed."
+                )
+                raise JarvisError.of(ErrorCode.EXTERNAL, "The task's saved progress is damaged.",
+                                     hint="Start the task again from the beginning.") from None  # fmt: skip
+        fn = await resumer(snap, checkpoint)
+        if fn is None:
+            raise JarvisError.of(
+                ErrorCode.CONFLICT, "This task cannot be resumed any more; start it again."
+            )
+        spec = TaskSpec(kind=snap.kind, title=snap.title, resource_class=snap.resource_class,
+                        priority=snap.priority, timeout_s=snap.timeout_s, resumable=snap.resumable,
+                        pausable=snap.pausable, requested_by=snap.requested_by, notify=snap.notify,
+                        input=snap.input)  # fmt: skip
+        loop = asyncio.get_running_loop()
+        fresh = snap.model_copy(update={"attempt": snap.attempt + 1, "progress": None, "progress_message": None,
+                                        "result": None, "error": None, "started_at": None,
+                                        "finished_at": None})  # fmt: skip
+        entry = _Entry(
+            spec, fn, fresh, TaskContext(self, task_id, loop, progress_hz=self.progress_hz)
+        )
+        self._entries[task_id] = entry
+        self._entries.move_to_end(task_id)
+        self._persist(
+            "event",
+            (task_id, reason, {"attempt": fresh.attempt, "checkpoint": checkpoint is not None}),
+        )
+        self._transition(entry, S.QUEUED)
+        entry.aio_task = asyncio.create_task(self._run(entry), name=f"task:{spec.kind}:{task_id}")
+        return TaskHandle(self, task_id)
+
+    async def retry(self, task_id: str) -> TaskHandle:
+        return await self.resume_task(task_id, reason="retry")
+
+    async def recover(self) -> list[str]:
+        """After start-up: tasks that were still *waiting* when JARVIS closed are queued again
+        (if their kind can be rebuilt). Running ones stay interrupted until you resume them."""
+        if self.repo is None:
+            return []
+        requeued = []
+        for task_id, previous in dict(self.repo.last_interrupted).items():
+            if previous not in ("queued", "pending"):
+                continue
+            snap = await self.repo.get(task_id)
+            if snap is None or snap.parent_id is not None or snap.resource_class == "elevated":
+                continue
+            if self.resumer_for(snap.kind) is None:
+                await self.repo.add_event(
+                    task_id, "not_requeued", {"reason": "this kind of task cannot be rebuilt"}
+                )
+                continue
+            try:
+                await self.resume_task(task_id, reason="requeued")
+                requeued.append(task_id)
+            except JarvisError as exc:
+                log.warning("could not re-queue %s: %s", task_id, exc.info.message)
+        self.repo.last_interrupted = {}
+        return requeued
+
+    async def _fail_record(self, snap: TaskSnapshot, message: str) -> None:
+        if self.repo is None:
+            return
+        failed = snap.model_copy(update={"status": S.FAILED, "finished_at": self.clock.now(),
+                                         "error": ErrorInfo(code=ErrorCode.EXTERNAL, message=message,
+                                                            hint="Start the task again from the beginning.")})  # fmt: skip
+        await self.repo.update(failed)
+        self.bus.publish("task.updated", failed)
+
+    async def history(self, statuses: set[TaskState] | None = None, *, kind: str | None = None,
+                      text: str | None = None, limit: int = 200) -> list[TaskSnapshot]:  # fmt: skip
+        """Top-level tasks for the Tasks page (live state wins over the stored copy)."""
+        if self.repo is None:
+            snaps = [e.snap for e in self._entries.values() if e.snap.parent_id is None]
+            return [s for s in snaps if (not statuses or s.status in statuses)][::-1][:limit]
+        if self._queue is not None:
+            await self._queue.join()
+        rows = await self.repo.query(
+            statuses, kind_like=kind, text=text, top_level=True, limit=limit
+        )
+        return [self.get(s.id) or s for s in rows]
+
     async def events(self, task_id: str) -> list[dict[str, Any]]:
         if self.repo is None:
             return []
@@ -298,6 +490,7 @@ class TaskManager:
         spec = entry.spec
         slots = self._slots[spec.resource_class]
         try:
+            await self._admit(entry)
             await slots.acquire(spec.priority)
         except asyncio.CancelledError:
             self._finish(entry, S.CANCELLED, error=self._cancel_error())
@@ -395,6 +588,7 @@ class TaskManager:
         entry.done.set()
         self.bus.publish("task.finished", entry.snap)
         self._prune()
+        self.wake()  # resources were freed: waiting tasks may start now
 
     def _prune(self) -> None:
         finished = [k for k, e in self._entries.items() if e.snap.status in TERMINAL_STATES]

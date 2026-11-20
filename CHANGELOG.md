@@ -4,6 +4,21 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-20: Phase 15: Background task manager and notifications (v0.15.0)
+- **No new packages or downloads.**
+- **Battery and memory aware:** heavy background work (AI model jobs, transcription) waits while the laptop is unplugged below 20 % or has less than 1.5 GB free, and runs side by side with the AI model only when there is memory for both.
+  - The Tasks page shows why a task is waiting, and **Start anyway** overrides it.
+  - Chat answers are never held back.
+- **After a crash or forced exit:**
+  - tasks that were waiting are queued again;
+  - interrupted indexing, model downloads and media transcriptions can be **resumed** from where they stopped (SC-17: killed at 40 of 240 files, resumed and finished in 0.6 s, every file once);
+  - failed tasks with a temporary error can be **retried**;
+  - administrator tasks are never resumed automatically.
+- **Tasks page:** Running / Queued / History with counts, search and result filters, bulk cancel, time left after 10 %, and a detail panel with a plain-language timeline, steps, outputs, errors with hints, and Pause / Resume / Retry / Start anyway.
+- **Notifications** follow each task's setting (failures; successes only where you asked), with a **Do Not Disturb** switch. Clicking a Windows notification opens that task.
+- **History** older than 90 days is cleaned up daily.
+- **System Monitor:** a "Background tasks" panel shows whether heavy work may start, and why not.
+
 ### 2026-11-20: Phase 14: Multi-agent orchestration (v0.14.0)
 - **No downloads or new packages.**
 - **Nine agents** (`config/agents.toml`): main assistant, files, Windows system, research, browser, coding, memory, vision, media. Each has its own tools, permission level, model and limits, and the file is checked at start-up.

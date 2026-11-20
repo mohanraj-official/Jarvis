@@ -133,6 +133,17 @@ class DocumentIndexer:
         self._running[folder_id] = handle.id
         return handle.id
 
+    async def resumer(self, snap, checkpoint) -> Any:
+        """Rebuild an interrupted indexing task (Phase 15): the folder's own checkpoint says
+        where to continue. The location is checked again: access may have been removed."""
+        folder_id = (snap.input or {}).get("folder_id")
+        folder = await self.repo.folder(folder_id) if folder_id else None
+        if folder is None or folder_id in self._running:
+            return None
+        self._check(folder.path)
+        self._running[folder_id] = snap.id
+        return self._run(folder_id)
+
     async def pause(self, folder_id: str) -> None:
         """Stop now; the checkpoint lets the next run continue from here."""
         tid = self._running.get(folder_id)

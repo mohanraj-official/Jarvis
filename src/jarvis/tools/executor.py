@@ -56,6 +56,9 @@ from jarvis.tools.limits import Limits, truncate_output
 from jarvis.tools.registry import ToolRegistry
 
 log = logging.getLogger(__name__)
+# Tools whose interrupted task can be resumed after a restart: they keep their own checkpoint
+# (media transcription resumes at the last finished 30 s window).
+RESUMABLE_TOOLS = frozenset({"media.transcribe", "media.subtitles", "media.summarize"})
 SUMMARY_CHARS = 300
 
 
@@ -331,6 +334,7 @@ class ToolExecutor:
         async def as_task(task_ctx: Any) -> dict[str, Any]:
             return {"output": (await body(task_ctx)).model_dump(mode="json")}
 
+        resumable = spec.name in RESUMABLE_TOOLS
         handle = await self.tasks.submit(
             TaskSpec(
                 pausable=spec.batch,
@@ -341,6 +345,10 @@ class ToolExecutor:
                 notify="on_failure",
                 timeout_s=timeout + 5,
                 requested_by=ctx.agent_id,
+                resumable=resumable,
+                input={"tool": spec.name, "args": args.model_dump(mode="json")}
+                if resumable
+                else {},
             ),
             as_task,
         )
@@ -354,6 +362,33 @@ class ToolExecutor:
         if snap.error is not None:
             raise JarvisError(snap.error)
         raise JarvisError(_error(ErrorCode.CANCELLED, "The action was cancelled."))
+
+    async def resumer(self, snap: Any, checkpoint: Any) -> Any:
+        """Rebuild an interrupted tool task (Phase 15) for tools that keep their own checkpoint.
+        The call goes through the whole pipeline again as UNTRUSTED, so permissions are checked
+        anew and anything that changes files is asked again (docs/12, prompt 15 §10)."""
+        tool, args = (snap.input or {}).get("tool"), (snap.input or {}).get("args")
+        if (
+            tool not in RESUMABLE_TOOLS
+            or not isinstance(args, dict)
+            or self.registry.get(tool) is None
+        ):
+            return None
+
+        async def run(task_ctx: Any) -> dict[str, Any]:
+            ctx = ExecutionContext(
+                agent_id="assistant", origin=TrustLevel.UNTRUSTED, task_id=task_ctx.task_id,
+                untrusted_sources=["resumed after JARVIS restarted"], cancel=task_ctx.cancel,
+                progress=task_ctx.progress, pause_point=task_ctx.wait_if_paused,
+            )  # fmt: skip
+            result = await self.execute(ToolCall(tool=tool, args=args), ctx)
+            if result.status != "ok":
+                raise JarvisError(
+                    result.error or _error(ErrorCode.EXTERNAL, f"{tool} {result.status}")
+                )
+            return {"output": result.output}
+
+        return run
 
     @staticmethod
     def _check_output(spec: ToolSpec, out: Any) -> BaseModel:

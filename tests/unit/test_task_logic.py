@@ -28,7 +28,8 @@ ALLOWED = {
     (S.PAUSED, S.RUNNING), (S.PAUSED, S.CANCELLING), (S.PAUSED, S.CANCELLED),
     (S.CANCELLING, S.CANCELLED), (S.CANCELLING, S.SUCCEEDED), (S.CANCELLING, S.FAILED),
     (S.CANCELLING, S.TIMED_OUT),
-    (S.INTERRUPTED, S.QUEUED),
+    (S.INTERRUPTED, S.QUEUED),  # resume
+    (S.FAILED, S.QUEUED), (S.TIMED_OUT, S.QUEUED),  # retry (Phase 15)
 }  # fmt: skip
 
 
@@ -37,9 +38,9 @@ def test_transition_table_exhaustive(src: TaskState, dst: TaskState) -> None:
     assert can_transition(src, dst) == ((src, dst) in ALLOWED)
 
 
-def test_terminal_states_have_no_exit_except_resume() -> None:
+def test_terminal_states_have_no_exit_except_resume_or_retry() -> None:
     for state in TERMINAL_STATES:
-        expected = {S.QUEUED} if state is S.INTERRUPTED else set()
+        expected = {S.QUEUED} if state in (S.INTERRUPTED, S.FAILED, S.TIMED_OUT) else set()
         assert set(TRANSITIONS[state]) == expected
 
 

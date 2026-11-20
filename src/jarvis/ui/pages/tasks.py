@@ -1,13 +1,15 @@
-"""Tasks page (FR-TSK-003 basic, docs/13 §4.5): live list of active and recent tasks with
-cancel/pause/resume and a details drawer. The full task manager UI is completed in Phase 15."""
+"""Tasks page (FR-TSK-003, docs/13 §4.5, prompt 15 §8.8): Running / Queued / History tabs,
+filters, bulk cancel, progress with time left (after 10 %), and a detail drawer with the
+timeline, step tasks, outputs, errors with hints and the actions that fit (pause, resume, retry,
+resume after a restart, start anyway)."""
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QFrame,
     QHBoxLayout,
     QProgressBar,
@@ -18,28 +20,35 @@ from PySide6.QtWidgets import (
 )
 
 from jarvis.contracts.events import Event
-from jarvis.contracts.tasks import ACTIVE_STATES, TaskSnapshot, TaskState
+from jarvis.contracts.tasks import ACTIVE_STATES, TERMINAL_STATES, TaskSnapshot, TaskState
 from jarvis.diagnostics import SYSTEM_CHECK_SPEC, system_check
-from jarvis.ui.components.basic import Button, IconButton, Label
+from jarvis.ui.components.basic import Button, IconButton, Label, Select, TextField, Toggle
 from jarvis.ui.components.feedback import EmptyState, StatusPill
+from jarvis.ui.components.task_detail_drawer import STATE_TONE, TaskDetailDrawer
 from jarvis.ui.context import UiContext
 from jarvis.ui.pages.common import PageBase, human_duration
 from jarvis.ui.theme import tokens as t
 
 S = TaskState
-STATE_TONE = {
-    S.PENDING: ("Pending", "neutral"),
-    S.QUEUED: ("Queued", "neutral"),
-    S.RUNNING: ("Running", "info"),
-    S.WAITING_APPROVAL: ("Needs approval", "warning"),
-    S.PAUSED: ("Paused", "warning"),
-    S.CANCELLING: ("Cancelling", "warning"),
-    S.CANCELLED: ("Cancelled", "neutral"),
-    S.SUCCEEDED: ("Succeeded", "success"),
-    S.FAILED: ("Failed", "danger"),
-    S.TIMED_OUT: ("Timed out", "danger"),
-    S.INTERRUPTED: ("Interrupted", "warning"),
-}
+RUNNING = {S.RUNNING, S.WAITING_APPROVAL, S.PAUSED, S.CANCELLING}
+QUEUED = {S.PENDING, S.QUEUED}
+HISTORY_FILTERS = [("", "All results"), ("succeeded", "Succeeded"), ("failed", "Failed"), ("timed_out", "Timed out"),
+                   ("cancelled", "Cancelled"), ("interrupted", "Interrupted")]  # fmt: skip
+
+__all__ = ["STATE_TONE", "TaskRow", "TasksPage", "eta_text"]
+
+
+def eta_text(snap: TaskSnapshot, now: datetime | None = None) -> str:
+    """Elapsed time, and the time left once 10 % is done (docs/14 §6)."""
+    if not snap.started_at:
+        return ""
+    end = snap.finished_at or now or datetime.now(UTC)
+    elapsed = max(0.0, (end - snap.started_at).total_seconds())
+    text = human_duration(elapsed)
+    if snap.finished_at is None and snap.progress is not None and 0.1 <= snap.progress < 1.0:
+        left = elapsed * (1 - snap.progress) / snap.progress
+        text += f" · about {human_duration(left)} left"
+    return text
 
 
 class TaskRow(QFrame):
@@ -59,6 +68,9 @@ class TaskRow(QFrame):
         lay.setSpacing(t.SPACE_1)
         top = QHBoxLayout()
         top.setSpacing(t.SPACE_2)
+        self.check = QCheckBox()
+        self.check.setAccessibleName("Select task")
+        top.addWidget(self.check)
         self.title = Label("")
         self.title.setWordWrap(False)
         self.title.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
@@ -73,9 +85,8 @@ class TaskRow(QFrame):
         self.resume_btn = IconButton(
             "play", "Resume", size=14, on_click=lambda: self.resume_clicked.emit(self.task_id)
         )
-        self.cancel_btn = IconButton(
-            "close", "Cancel task", size=14, on_click=lambda: self.cancel_clicked.emit(self.task_id)
-        )
+        self.cancel_btn = IconButton("close", "Cancel task", size=14,
+                                     on_click=lambda: self.cancel_clicked.emit(self.task_id))  # fmt: skip
         for b in (self.pause_btn, self.resume_btn, self.cancel_btn):
             top.addWidget(b)
         lay.addLayout(top)
@@ -83,6 +94,7 @@ class TaskRow(QFrame):
         self.bar.setTextVisible(False)
         lay.addWidget(self.bar)
         self.message = Label("", "muted")
+        self.message.setWordWrap(True)
         lay.addWidget(self.message)
         self.task_id = snap.id
         self.snap = snap
@@ -102,13 +114,18 @@ class TaskRow(QFrame):
         self.snap = snap
         self.title.setText(snap.title)
         text, tone = STATE_TONE[snap.status]
+        if snap.status is S.QUEUED and (snap.progress_message or "").startswith("Waiting"):
+            text, tone = "Waiting", "warning"
         self.pill.set_status(text, tone)  # type: ignore[arg-type]
         active = snap.status in ACTIVE_STATES
+        self.check.setVisible(active and snap.status is not S.CANCELLING)
+        if self.check.isHidden():
+            self.check.setChecked(False)
         self.cancel_btn.setVisible(active and snap.status is not S.CANCELLING)
         self.pause_btn.setVisible(snap.pausable and snap.status is S.RUNNING)
         self.resume_btn.setVisible(snap.pausable and snap.status is S.PAUSED)
-        self.bar.setVisible(active)
-        if active:
+        self.bar.setVisible(snap.status in RUNNING)
+        if snap.status in RUNNING:
             if snap.progress is None:
                 self.bar.setRange(0, 0)
             else:
@@ -117,18 +134,14 @@ class TaskRow(QFrame):
         msg = snap.progress_message or ""
         if snap.error is not None and not active:
             msg = snap.error.message + (f" — {snap.error.hint}" if snap.error.hint else "")
+        if snap.attempt > 1 and not msg:
+            msg = f"Attempt {snap.attempt}"
         self.message.setText(msg)
         self.message.setVisible(bool(msg))
         self.refresh_time()
 
     def refresh_time(self) -> None:
-        s = self.snap
-        if s.started_at and s.finished_at:
-            self.time.setText(human_duration((s.finished_at - s.started_at).total_seconds()))
-        elif s.started_at:
-            self.time.setText(human_duration((datetime.now(UTC) - s.started_at).total_seconds()))
-        else:
-            self.time.setText("")
+        self.time.setText(eta_text(self.snap))
 
 
 class _TaskList(QScrollArea):
@@ -149,6 +162,7 @@ class _TaskList(QScrollArea):
     def upsert(self, row: TaskRow, *, top: bool = True) -> None:
         self.rows[row.task_id] = row
         self.lay.insertWidget(1 if top else self.lay.count(), row)
+        row.show()
         self.empty.setVisible(False)
 
     def remove(self, task_id: str) -> TaskRow | None:
@@ -158,66 +172,23 @@ class _TaskList(QScrollArea):
         self.empty.setVisible(not self.rows)
         return row
 
-
-class TaskDetail(QFrame):
-    closed = Signal()
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.setObjectName("DetailDrawer")
-        self.setFixedWidth(340)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(t.SPACE_4, t.SPACE_4, t.SPACE_4, t.SPACE_4)
-        lay.setSpacing(t.SPACE_3)
-        head = QHBoxLayout()
-        self.title = Label("", "heading")
-        head.addWidget(self.title, 1)
-        head.addWidget(IconButton("close", "Close details", size=14, on_click=self.closed.emit))
-        lay.addLayout(head)
-        self.meta = Label("", "muted")
-        lay.addWidget(self.meta)
-        self.outcome = Label("", "mono")
-        self.outcome.setWordWrap(True)
-        lay.addWidget(self.outcome)
-        lay.addWidget(Label("TIMELINE", "caption"))
-        self.events = Label("Loading…", "mono")
-        self.events.setWordWrap(True)
-        self.events.setAlignment(Qt.AlignmentFlag.AlignTop)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setWidget(self.events)
-        lay.addWidget(scroll, 1)
-
-    def show_snapshot(self, snap: TaskSnapshot) -> None:
-        self.title.setText(snap.title)
-        created = snap.created_at.astimezone().strftime("%d %b %H:%M:%S")
-        self.meta.setText(f"{snap.kind} · requested by {snap.requested_by} · created {created}")
-        if snap.error is not None:
-            self.outcome.setText(f"{snap.error.code.value}: {snap.error.message}")
-        elif snap.result is not None:
-            self.outcome.setText(json.dumps(snap.result, indent=2, default=str)[:4000])
-        else:
-            self.outcome.setText("")
-        self.events.setText("Loading…")
-
-    def show_events(self, events: list[dict]) -> None:
-        lines = []
-        for e in events:
-            ts = e["ts"][11:19]
-            if e["type"] == "state":
-                lines.append(f"{ts}  {e['data']['from']} → {e['data']['to']}")
-            else:
-                lines.append(f"{ts}  {e['type']} {json.dumps(e['data'], default=str)[:200]}")
-        self.events.setText("\n".join(lines) or "No events recorded.")
+    def apply_filter(self, status: str, text: str) -> None:
+        text = text.strip().lower()
+        shown = 0
+        for row in self.rows.values():
+            ok = (not status or row.snap.status.value == status) and (
+                not text or text in row.snap.title.lower() or text in row.snap.kind.lower()
+            )
+            row.setVisible(ok)
+            shown += ok
+        self.empty.setVisible(shown == 0)
 
 
 class TasksPage(PageBase):
     def __init__(self, ctx: UiContext) -> None:
         super().__init__()
         self.ctx = ctx
-        # This page manages its own layout (list + drawer) instead of the scrolling column.
-        self.scroll.hide()
+        self.scroll.hide()  # own layout: lists + drawer
         root = QHBoxLayout()
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
@@ -234,32 +205,53 @@ class TasksPage(PageBase):
             Label("Background work runs here without blocking the app.", "secondary")
         )
         head.addLayout(title_col, 1)
+        self.bulk_btn = Button("Cancel selected", "secondary", on_click=self.cancel_selected)
+        self.bulk_btn.hide()
+        head.addWidget(self.bulk_btn, 0, Qt.AlignmentFlag.AlignTop)
         self.check_btn = Button(
             "Run system check", "secondary", icon_name="refresh", on_click=self.run_check
         )
         head.addWidget(self.check_btn, 0, Qt.AlignmentFlag.AlignTop)
         ml.addLayout(head)
+        self.dnd = Toggle("Do not disturb (no Windows notifications)")
+        self.dnd.setChecked(ctx.settings.tasks.do_not_disturb)
+        self.dnd.toggled.connect(
+            lambda on: self.ctx.update_settings({"tasks": {"do_not_disturb": bool(on)}})
+        )
+        ml.addWidget(self.dnd)
 
         self.tabs = QTabWidget()
-        self.active = _TaskList(
-            EmptyState(
-                "tasks",
-                "Nothing running",
-                "Long operations such as downloads, transcriptions "
-                "and file batches will appear here with progress and a cancel button.",
-            )
-        )
+        self.running = _TaskList(EmptyState("tasks", "Nothing running", "Long operations such as downloads, "
+                                            "transcriptions and file batches appear here with progress and a cancel button."))  # fmt: skip
+        self.queued = _TaskList(EmptyState("tasks", "Nothing waiting", "Tasks wait here for a free slot, or "
+                                           "while the battery is low or memory is short."))  # fmt: skip
         self.history = _TaskList(
             EmptyState("tasks", "No task history yet", "Finished tasks are kept for 90 days.")
         )
-        self.tabs.addTab(self.active, "Active")
-        self.tabs.addTab(self.history, "History")
+        hist = QWidget()
+        hl = QVBoxLayout(hist)
+        hl.setContentsMargins(0, t.SPACE_2, 0, 0)
+        filters = QHBoxLayout()
+        self.search = TextField(placeholder="Search tasks")
+        self.search.input.setAccessibleName("Search tasks")
+        self.search.input.textChanged.connect(self._filter)
+        self.status_filter = Select(HISTORY_FILTERS)
+        self.status_filter.setAccessibleName("Result filter")
+        self.status_filter.currentIndexChanged.connect(self._filter)
+        filters.addWidget(self.search, 1)
+        filters.addWidget(self.status_filter)
+        hl.addLayout(filters)
+        hl.addWidget(self.history, 1)
+        self.tabs.addTab(self.running, "Running")
+        self.tabs.addTab(self.queued, "Queued")
+        self.tabs.addTab(hist, "History")
         ml.addWidget(self.tabs, 1)
         root.addWidget(main, 1)
 
-        self.detail = TaskDetail()
+        self.detail = TaskDetailDrawer()
         self.detail.hide()
         self.detail.closed.connect(self.detail.hide)
+        self.detail.action.connect(self.act)
         root.addWidget(self.detail)
         self._detail_id: str | None = None
 
@@ -274,51 +266,89 @@ class TasksPage(PageBase):
         tasks = self.ctx.services.tasks
 
         async def load() -> list[TaskSnapshot]:
-            live = {s.id: s for s in tasks.list()}
-            stored = await tasks.repo.list(limit=200) if tasks.repo else []
+            live = {s.id: s for s in tasks.list() if s.parent_id is None}
+            stored = await tasks.history(limit=300)
             merged = {s.id: s for s in stored}
             merged.update(live)
             return sorted(merged.values(), key=lambda s: s.created_at)
 
-        self.ctx.bridge.call(
-            load(),
-            self._populate,
-            lambda e: self.ctx.toast("Could not load tasks", e.message, "danger"),
-        )
+        self.ctx.bridge.call(load(), self._populate,
+                             lambda e: self.ctx.toast("Could not load tasks", e.message, "danger"))  # fmt: skip
 
     def _populate(self, snaps: list[TaskSnapshot]) -> None:
         for snap in snaps:
             self._apply(snap)
 
+    def _lists(self) -> tuple[_TaskList, _TaskList, _TaskList]:
+        return self.running, self.queued, self.history
+
+    def _target(self, snap: TaskSnapshot) -> _TaskList:
+        if snap.status in RUNNING:
+            return self.running
+        if snap.status in QUEUED:
+            return self.queued
+        return self.history
+
     def _make_row(self, snap: TaskSnapshot) -> TaskRow:
         row = TaskRow(snap)
         row.cancel_clicked.connect(self.cancel)
-        row.pause_clicked.connect(
-            lambda tid: self.ctx.bridge.call(self.ctx.services.tasks.pause(tid))
-        )
-        row.resume_clicked.connect(
-            lambda tid: self.ctx.bridge.call(self.ctx.services.tasks.resume(tid))
-        )
+        row.pause_clicked.connect(lambda tid: self.act(tid, "pause"))
+        row.resume_clicked.connect(lambda tid: self.act(tid, "resume"))
         row.selected.connect(self.show_detail)
+        row.check.toggled.connect(self._update_bulk)
         return row
 
+    def row(self, task_id: str) -> TaskRow | None:
+        for lst in self._lists():
+            if task_id in lst.rows:
+                return lst.rows[task_id]
+        return None
+
     def _apply(self, snap: TaskSnapshot) -> None:
-        is_active = snap.status in ACTIVE_STATES
-        target, other = (self.active, self.history) if is_active else (self.history, self.active)
-        moved = other.remove(snap.id)
+        if snap.parent_id is not None:  # steps show inside their run's details
+            if self._detail_id == snap.parent_id and self.detail.isVisible():
+                self._load_children(snap.parent_id)
+            return
+        target = self._target(snap)
+        moved = None
+        for lst in self._lists():
+            if lst is not target and snap.id in lst.rows:
+                moved = lst.remove(snap.id)
         row = target.rows.get(snap.id)
         if row is None:
             row = moved or self._make_row(snap)
             target.upsert(row)
         row.update_snapshot(snap)
+        if target is self.history:
+            self._filter()
         if self._detail_id == snap.id and self.detail.isVisible():
-            self.detail.show_snapshot(snap)
+            self.detail.show_snapshot(snap, can_resume=self._can_resume(snap))
             self._load_events(snap.id)
         self._update_tab_titles()
+        self._update_bulk()
+
+    def _can_resume(self, snap: TaskSnapshot) -> bool:
+        try:
+            return self.ctx.services.tasks.can_resume(snap)
+        except Exception:
+            return False
 
     def _update_tab_titles(self) -> None:
-        n = len(self.active.rows)
-        self.tabs.setTabText(0, f"Active ({n})" if n else "Active")
+        for i, (name, lst) in enumerate((("Running", self.running), ("Queued", self.queued))):
+            n = len(lst.rows)
+            self.tabs.setTabText(i, f"{name} ({n})" if n else name)
+
+    def _filter(self) -> None:
+        self.history.apply_filter(self.status_filter.currentData() or "", self.search.input.text())
+
+    def _selected(self) -> list[str]:
+        return [tid for lst in (self.running, self.queued) for tid, r in lst.rows.items()
+                if r.check.isChecked() and not r.check.isHidden()]  # fmt: skip
+
+    def _update_bulk(self) -> None:
+        n = len(self._selected())
+        self.bulk_btn.setText(f"Cancel selected ({n})")
+        self.bulk_btn.setVisible(n > 0)
 
     def _on_event(self, ev: Event) -> None:
         if ev.topic in ("task.created", "task.updated", "task.finished"):
@@ -326,10 +356,36 @@ class TasksPage(PageBase):
 
     # -- actions ----------------------------------------------------------------------
     def cancel(self, task_id: str) -> None:
+        self.ctx.bridge.call(self.ctx.services.tasks.cancel(task_id), None,
+                             lambda e: self.ctx.toast("Could not cancel task", e.message, "danger"))  # fmt: skip
+
+    def cancel_selected(self) -> None:
+        for tid in self._selected():
+            self.cancel(tid)
+        self._update_bulk()
+
+    def act(self, task_id: str, action: str) -> None:
+        tasks = self.ctx.services.tasks
+        snap = self.row(task_id).snap if self.row(task_id) else None
+        if action == "cancel":
+            self.cancel(task_id)
+            return
+        if action == "pause":
+            coro = tasks.pause(task_id)
+        elif action == "resume" and snap is not None and snap.status is S.PAUSED:
+            coro = tasks.resume(task_id)
+        elif action in ("resume", "retry"):
+            coro = tasks.resume_task(task_id, reason="retry" if action == "retry" else "resume")
+        elif action == "start_anyway":
+            coro = tasks.start_anyway(task_id)
+        else:
+            return
         self.ctx.bridge.call(
-            self.ctx.services.tasks.cancel(task_id),
+            coro,
             None,
-            lambda e: self.ctx.toast("Could not cancel task", e.message, "danger"),
+            lambda e: self.ctx.toast(
+                "Task not changed", f"{e.message} {e.hint or ''}".strip(), "warning"
+            ),
         )
 
     def run_check(self) -> None:
@@ -349,22 +405,41 @@ class TasksPage(PageBase):
         self.ctx.bridge.call(submit(), started, failed)
 
     def show_detail(self, task_id: str) -> None:
-        row = self.active.rows.get(task_id) or self.history.rows.get(task_id)
+        row = self.row(task_id)
         if row is None:
+            self._load_and_show(task_id)
             return
         self._detail_id = task_id
-        self.detail.show_snapshot(row.snap)
+        self.detail.show_snapshot(row.snap, can_resume=self._can_resume(row.snap))
         self.detail.show()
         self._load_events(task_id)
+        self._load_children(task_id)
+
+    def _load_and_show(self, task_id: str) -> None:
+        """A task not on screen (e.g. from a notification): fetch it, then show it."""
+        tasks = self.ctx.services.tasks
+
+        async def get():
+            return tasks.get(task_id) or (await tasks.repo.get(task_id) if tasks.repo else None)
+
+        def show(snap) -> None:
+            if snap is not None:
+                self._apply(snap)
+                if self.row(task_id) is not None:
+                    self.show_detail(task_id)
+
+        self.ctx.bridge.call(get(), show)
 
     def _load_events(self, task_id: str) -> None:
-        self.ctx.bridge.call(
-            self.ctx.services.tasks.events(task_id),
-            lambda events: self.detail.show_events(events) if self._detail_id == task_id else None,
-        )
+        self.ctx.bridge.call(self.ctx.services.tasks.events(task_id),
+                             lambda events: self.detail.show_events(events) if self._detail_id == task_id else None)  # fmt: skip
+
+    def _load_children(self, task_id: str) -> None:
+        self.ctx.bridge.call(self.ctx.services.tasks.children(task_id),
+                             lambda kids: self.detail.show_children(kids) if self._detail_id == task_id else None)  # fmt: skip
 
     def _tick(self) -> None:
-        for row in self.active.rows.values():
+        for row in self.running.rows.values():
             row.refresh_time()
 
     def on_shown(self) -> None:
@@ -372,3 +447,6 @@ class TasksPage(PageBase):
 
     def on_hidden(self) -> None:
         self._clock.stop()
+
+
+_ = TERMINAL_STATES  # re-exported for callers that filter history

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from jarvis import __version__
 from jarvis.contracts.errors import JarvisError
 from jarvis.contracts.events import Event
+from jarvis.contracts.tasks import TaskSnapshot
 from jarvis.core.capabilities import CapabilityStatus
 from jarvis.core.config import Settings, SettingsStore
 from jarvis.core.crash import install_crash_handlers
@@ -28,6 +29,7 @@ from jarvis.core.runtime import CoreRuntime
 from jarvis.core.single_instance import SingleInstance
 from jarvis.security.service import suggested_locations
 from jarvis.services import Services, build_services
+from jarvis.tasks.notifications import decide, interrupted_notice
 from jarvis.ui.app_window import MainWindow
 from jarvis.ui.approvals import ApprovalCoordinator
 from jarvis.ui.bridge import CoreBridge
@@ -45,7 +47,6 @@ from jarvis.ui.watchdog import StallWatchdog
 
 log = logging.getLogger("jarvis.ui")
 APP_USER_MODEL_ID = "JARVIS.Desktop"
-FAILED_STATES = {"failed", "timed_out"}
 
 
 class _CrossThread(QObject):
@@ -146,13 +147,12 @@ class DesktopApp:
         self._closing = False
         if store.load_warning:
             self.ctx.toast("Settings were reset", store.load_warning, "warning")
-        if services.interrupted_tasks:
-            n = len(services.interrupted_tasks)
-            self.ctx.toast(
-                f"{n} task{'s' if n != 1 else ''} interrupted",
-                "They were running when JARVIS last stopped. See Tasks for details.",
-                "warning",
-            )
+        stopped = [i for i in services.interrupted_tasks if i not in services.requeued_tasks]
+        notice = interrupted_notice(len(stopped), len(services.resumable_tasks),
+                                    do_not_disturb=settings.tasks.do_not_disturb)  # fmt: skip
+        if notice is not None:
+            self.ctx.toast(notice.title, notice.body, notice.tone)
+        self.tray.message_clicked.connect(self.open_task)
         # NFR-PERF-001: a full (generation-2) garbage collection walks every tracked object; with
         # ~115 k long-lived start-up objects it took ~70 ms on the GUI thread (measured, Phase 12).
         # Freezing them after start-up moves them out of future collections.
@@ -227,11 +227,6 @@ class DesktopApp:
                 ev.payload.get("body", ""),
                 ev.payload.get("level", "info"),
             )
-        elif ev.topic == "task.finished" and ev.payload.get("status") in FAILED_STATES:
-            err = ev.payload.get("error") or {}
-            self._notify(
-                f"Task failed: {ev.payload.get('title', '')}", err.get("message", ""), "danger"
-            )
         elif ev.topic == "task.finished" and ev.payload.get("kind") == "system.check":
             ok = (ev.payload.get("result") or {}).get("ok")
             self._notify(
@@ -239,6 +234,17 @@ class DesktopApp:
                 "See Tasks for details.",
                 "success" if ok else "warning",
             )
+
+        if ev.topic == "task.finished" and ev.payload.get("kind") != "system.check":
+            try:
+                notice = decide(TaskSnapshot.model_validate(ev.payload),
+                                do_not_disturb=self.store.current.tasks.do_not_disturb)  # fmt: skip
+            except Exception:
+                log.exception("task notification failed")
+                notice = None
+            if notice is not None:
+                self._notify(notice.title, notice.body, notice.tone, task_id=notice.task_id,
+                             windows=notice.windows)  # fmt: skip
 
     def maybe_onboard_locations(self) -> None:
         """First run: ask which folders JARVIS may use (docs/12 §3). Shown once."""
@@ -254,11 +260,25 @@ class DesktopApp:
             )
         self.ctx.update_settings({"security": {"locations_onboarded": True}})
 
-    def _notify(self, title: str, body: str, tone: str) -> None:
+    def open_task(self, task_id: str) -> None:
+        """A notification was clicked: show the window on that task's details."""
+        self.window.bring_to_front()
+        self.window.show_page("tasks")
+        if task_id:
+            page = self.window.pages.get("tasks")
+            if page is not None:
+                page.show_detail(task_id)
+
+    def _notify(
+        self, title: str, body: str, tone: str, *, task_id: str = "", windows: bool = True
+    ) -> None:
         if self.window.isVisible() and not self.window.isMinimized():
             self.ctx.toast(title, body, tone)
-        else:
-            self.tray.notify(title, body, tone)
+        elif windows:
+            try:
+                self.tray.notify(title, body, tone, task_id=task_id)
+            except Exception:
+                log.exception("Windows notification failed")
 
 
 class _SettingsRelay(QObject):

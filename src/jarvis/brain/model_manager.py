@@ -386,7 +386,19 @@ class ModelManager:
                 ErrorCode.UNAVAILABLE, "Start the AI engine before downloading models."
             )
         await asyncio.to_thread(self._check_disk, entry.size_bytes)
+        spec = TaskSpec(kind="model.download", title=f"Download {entry.title}", input={"tag": tag},
+                        resumable=True, notify="always")  # fmt: skip
+        return await self.tasks.submit(spec, self._download_fn(tag, entry))
 
+    async def download_resumer(self, snap, checkpoint) -> Any:
+        """Resume an interrupted download (Phase 15): Ollama continues partial pulls itself."""
+        tag = (snap.input or {}).get("tag")
+        entry = self.catalog.get(tag) if tag else None
+        if entry is None or (await self.runtime.status()).status != "running":
+            return None
+        return self._download_fn(tag, entry)
+
+    def _download_fn(self, tag: str, entry):
         async def run(ctx: TaskContext) -> dict[str, Any]:
             if self._download_lock.locked():
                 ctx.progress(None, "Waiting for the current download to finish")
@@ -421,9 +433,7 @@ class ModelManager:
                     with contextlib.suppress(Exception):
                         await self.refresh()
 
-        spec = TaskSpec(kind="model.download", title=f"Download {entry.title}", input={"tag": tag},
-                        resumable=True, notify="always")  # fmt: skip
-        return await self.tasks.submit(spec, run)
+        return run
 
     async def delete(self, tag: str) -> EngineState:
         with contextlib.suppress(JarvisError):

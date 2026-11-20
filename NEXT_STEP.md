@@ -1,21 +1,22 @@
 # Next Step
 
-## Phase 15: Background task manager and notifications
-Prompt: [prompts/15_BACKGROUND_TASK_MANAGER.md](prompts/15_BACKGROUND_TASK_MANAGER.md)
+## Phase 16: Security hardening
+Prompt: [prompts/16_SECURITY_AND_HARDENING.md](prompts/16_SECURITY_AND_HARDENING.md)
 
 ### Goal
-Complete the task system started in Phase 1:
-- a persistent priority queue with resource-aware scheduling (RAM and battery policy);
-- pause and resume, checkpoint-based resume after a restart, retry;
-- the full Tasks page;
-- Windows notifications with actions;
-- task history retention;
-- a resource monitor on the System Monitor page.
+Harden JARVIS before integration and release:
+- complete prompt-injection defences and a test corpus;
+- an emergency stop;
+- a threat-model review against the implemented system;
+- argument fuzzing;
+- an audit-integrity view;
+- a secrets and logging review;
+- a dependency and licence audit (`THIRD_PARTY_LICENSES.md`);
+- fixes for every finding.
 
 ### Prerequisites
-- [x] Phases 1–14 completed; `scripts\check.ps1` passes.
-- [ ] Inventory of all task kinds (now including `agent.run` / `agent.step`) and their pausable/resumable flags.
-- No downloads expected.
+- [x] Phases 1–15 completed; `scripts\check.ps1` passes.
+- No downloads expected. A licence-audit tool would be asked first.
 
 ### How to start
 Say **START NEXT MODULE**.

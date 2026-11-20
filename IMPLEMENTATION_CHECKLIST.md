@@ -221,13 +221,13 @@ Last updated: 2026-11-19 (Phase 3 complete).
 
 | ID | Requirement | Pri | Phase | Status | Evidence |
 |---|---|---|---|---|---|
-| FR-TSK-001 | Persistent task records with states per [14](docs/14_TASK_EXECUTION_DESIGN.md) | P0 | 1 / 15 | Implemented, not fully tested | Core (Ph1): states persisted, `test_success_is_persisted_with_events`, `test_interrupted_tasks_marked_at_startup`. Re-queue/resume part is Phase 15 |
-| FR-TSK-002 | Priority queue with concurrency limits per resource class (llm, cpu-heavy, io, browser) | P0 | 15 | Planned | — |
-| FR-TSK-003 | Tasks page: live list, progress, logs, cancel, retry, pause/resume where supported | P0 | 15 | Planned | — |
-| FR-TSK-004 | Notifications on completion/failure (Windows toast + in-app) | P0 | 15 | Planned | — |
-| FR-TSK-005 | Interrupted tasks detected on startup; resume for checkpointed tasks | P1 | 15 | Planned | — |
-| FR-TSK-006 | Resource monitor: pause/deny heavy tasks when on battery < 20 % or RAM available < 1.5 GB (configurable) | P1 | 15 | Planned | — |
-| FR-TSK-007 | Task history retention and cleanup | P2 | 15 | Planned | — |
+| FR-TSK-001 | Persistent task records with states per [14](docs/14_TASK_EXECUTION_DESIGN.md) | P0 | 1 / 15 | Implemented & tested | states, attempt, notify persisted (migration 0007); transition table incl. retry/resume (`test_transition_table_exhaustive`) |
+| FR-TSK-002 | Priority queue with concurrency limits per resource class (llm, cpu-heavy, io, browser) | P0 | 15 | Implemented & tested | priority slots per class (FIFO within a priority), interactive overtakes queued work, llm + cpu_heavy memory rule (`tests/integration/test_resource_policy.py`) |
+| FR-TSK-003 | Tasks page: live list, progress, logs, cancel, retry, pause/resume where supported | P0 | 15 | Implemented & tested | Tasks page: Running/Queued/History, filters, bulk cancel, ETA, drawer with timeline/steps/outputs/hints, pause/resume/retry/start anyway (`tests/ui/test_tasks_ui.py`) |
+| FR-TSK-004 | Notifications on completion/failure (Windows toast + in-app) | P0 | 15 | Implemented & tested | `tasks/notifications.py` per TaskSpec.notify, Do Not Disturb, click opens the task (`test_notifications_respect_notify_and_dnd_and_open_the_task`) |
+| FR-TSK-005 | Interrupted tasks detected on startup; resume for checkpointed tasks | P1 | 15 | Implemented & tested | interrupted at start-up; waiting tasks re-queued; resume from checkpoints (SC-17 crash test: killed at 40/240, resumed, all indexed once) |
+| FR-TSK-006 | Resource monitor: pause/deny heavy tasks when on battery < 20 % or RAM available < 1.5 GB (configurable) | P1 | 15 | Implemented & tested | `tasks/policy.py` battery < 20 % unplugged / RAM < 1.5 GB / pairing; per-task Start anyway; System Monitor panel |
+| FR-TSK-007 | Task history retention and cleanup | P2 | 15 | Implemented & tested | `tasks/retention.py` daily purge after 90 days (configurable) |
 
 ## PKG — Packaging (Phase 18)
 
@@ -250,7 +250,7 @@ Last updated: 2026-11-19 (Phase 3 complete).
 | NFR-PERF-005 | Idle CPU (no wake word) | < 1 % averaged over 60 s | Implemented & tested | 0.1 % idle CPU over 10 s (target < 1 %) |
 | NFR-PERF-006 | Model inference does not starve the laptop | Default ≤ 4 inference threads, runner process below-normal priority | Implemented & tested | 4 inference threads by default; managed server at below-normal priority |
 | NFR-PERF-007 | Chat first token (Balanced profile, warm model, < 500-token prompt) | ≤ 4 s | Implemented & tested | Balanced first token 0.41 s (short prompt) / 3.0 s (160-token prompt), target ≤ 4 s; through the chat service: warm 0.11 s (new chat) / 0.53 s (follow-up), cold 6.4–7.5 s (KI-014) — `test_chat_live.py` |
-| NFR-PERF-008 | Cancellation latency | Generation stops ≤ 1 s; tasks reach terminal state ≤ 3 s | Planned | — |
+| NFR-PERF-008 | Cancellation latency | Generation stops ≤ 1 s; tasks reach terminal state ≤ 3 s | Implemented & tested | coroutine cancel < 1 s (`test_cancel_running_coroutine_fast`), forced after 3 s grace, FFmpeg cancel 0.05 s (SC-16), chat Stop 5–8 ms |
 | NFR-PERF-009 | Wake-word listening CPU | ≤ 5 % of one core | Implemented & tested | 1.5 % of one core while listening for the wake word (measured, 120 s) |
 | NFR-PERF-010 | FTS search latency | ≤ 300 ms for 10 k memory items + 100 k message rows | Implemented & tested | `test_search_latency_with_10k_memories_and_100k_messages`: worst 121–186 ms |
 | NFR-REL-001 | No data loss on crash | SQLite WAL mode; settings written atomically (temp file + replace) | Planned | — |
