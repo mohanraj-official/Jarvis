@@ -34,6 +34,7 @@ from jarvis.contracts.tools import (
     RiskFlag,
     StrictModel,
     ToolSpec,
+    TrustLevel,
 )
 from jarvis.tools.base import Tool
 from jarvis.tools.builtin.winshell import in_com_thread
@@ -163,6 +164,7 @@ class AppsList(Tool):
         output_model=ListAppsResult,
         level=PermissionLevel.READ,
         timeout_s=20,
+        output_trust=TrustLevel.UNTRUSTED,  # names come from outside (Phase 16)
     )
 
     def __init__(self, index: AppIndex) -> None:
@@ -413,6 +415,7 @@ class ProcsList(Tool):
         output_model=ProcResult,
         level=PermissionLevel.READ,
         timeout_s=15,
+        output_trust=TrustLevel.UNTRUSTED,  # names come from outside (Phase 16)
     )
 
     async def run(self, args: ProcArgs, ctx: ExecutionContext) -> ProcResult:

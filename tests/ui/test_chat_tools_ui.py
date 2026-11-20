@@ -13,6 +13,15 @@ from jarvis.brain.providers.fake import FakeProvider, FakeRuntime
 from jarvis.contracts.llm import ChatRequest, ToolFunctionCall
 
 pytestmark = pytest.mark.ui
+
+
+def payload(content: str):
+    """A tool result as the model sees it; untrusted results come wrapped (Phase 16)."""
+    if content.startswith("<untrusted_content"):
+        content = content.split("\n", 1)[1].rsplit("\n</untrusted_content>", 1)[0]
+    return json.loads(content)
+
+
 MODEL = "qwen3:4b-instruct"
 
 
@@ -33,7 +42,7 @@ def tool_chat(desktop, qtbot, monkeypatch, tmp_path: Path):
         if step == 0:
             return [ToolFunctionCall(name="fs.list", arguments={"path": str(dl)})]
         if step == 1:
-            listing = json.loads([m for m in req.messages if m.role == "tool"][-1].content)
+            listing = payload([m for m in req.messages if m.role == "tool"][-1].content)
             items = [{"source": str(dl / e["name"]), "target": str(dl / kinds[Path(e["name"]).suffix] / e["name"])}
                      for e in listing["entries"]]  # fmt: skip
             return [ToolFunctionCall(name="fs.move", arguments={"items": items})]
@@ -64,7 +73,9 @@ def test_cards_inline_approval_undo_and_restore(tool_chat, qtbot) -> None:
     qtbot.waitUntil(lambda: any(c.approval_id for c in answer.action_cards.values()), timeout=5000)
     assert desktop.approvals.current is None  # shown inline, no separate window
     move = next(c for c in answer.action_cards.values() if c.approval_id)
-    assert set(move.buttons) == {"allow_once", "allow_session", "allow_always", "deny"}
+    # Phase 16 (F-02): the move follows a folder listing, whose file names come from outside, so
+    # only "allow once" is offered (no session/always grant derived from untrusted content)
+    assert set(move.buttons) == {"allow_once", "deny"}
     assert "Move 2 item(s)" in move.approval_text.text()
     qtbot.mouseClick(move.buttons["allow_once"], Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: answer.record.status == "complete", timeout=5000)

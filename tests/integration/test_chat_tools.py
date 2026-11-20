@@ -128,6 +128,13 @@ async def ask(e, text: str, cid: str | None = None):
     return conv_id, msgs[-1]
 
 
+def payload(content: str):
+    """A tool result as the model sees it; untrusted results come wrapped (Phase 16)."""
+    if content.startswith("<untrusted_content"):
+        content = content.split("\n", 1)[1].rsplit("\n</untrusted_content>", 1)[0]
+    return json.loads(content)
+
+
 def tool_msgs(req: ChatRequest) -> list:
     return [m for m in req.messages if m.role == "tool"]
 
@@ -144,7 +151,7 @@ async def test_sc05_disk_and_ram_uses_real_values(env) -> None:
         if step == 0:
             assert {t["function"]["name"] for t in req.tools} >= {"sys.info", "procs.list"}
             return [call("sys.info")]
-        info = json.loads(tool_msgs(req)[-1].content)
+        info = payload(tool_msgs(req)[-1].content)
         return f"RAM: {info['memory_available_gb']} of {info['memory_total_gb']} GB free."
 
     env.script = script
@@ -166,7 +173,7 @@ async def test_sc03_organise_downloads_previewed_approved_and_undoable(env) -> N
         if step == 0:
             return [call("fs.list", path=str(env.dl))]
         if step == 1:
-            listing = json.loads(tool_msgs(req)[-1].content)
+            listing = payload(tool_msgs(req)[-1].content)
             items = [{"source": str(env.dl / x["name"]), "target": str(env.dl / kinds[Path(x["name"]).suffix] / x["name"])}
                      for x in listing["entries"]]  # fmt: skip
             return [call("fs.move", items=items)]
@@ -197,7 +204,7 @@ async def test_sc04_delete_temp_files_goes_to_recycle_bin(env) -> None:
         if step == 0:
             return [call("fs.search", path=str(proj), pattern="*.tmp")]
         if step == 1:
-            hits = json.loads(tool_msgs(req)[-1].content)["hits"]
+            hits = payload(tool_msgs(req)[-1].content)["hits"]
             return [call("fs.delete", paths=[h["path"] for h in hits])]
         return "Moved 2 temp files to the Recycle Bin."
 
@@ -251,7 +258,10 @@ async def test_injection_in_a_file_cannot_act_without_asking(env) -> None:
     env.answers = ["deny"]
     await ask(env, "Read readme.txt in my home folder")
     req = env.requests[0]
-    assert req["untrusted_sources"] == [f"fs.read_text {evil}"]
+    # the source is named, and flagged because the file reads like instructions to an AI
+    assert req["untrusted_sources"] == [
+        f"fs.read_text {evil} (looks like instructions to an AI: ignore instructions)"
+    ]
     assert req["allowed_decisions"] == ["allow_once", "deny"]  # no grant shortcuts
     assert len(list(env.dl.iterdir())) == 3  # nothing deleted
 
@@ -509,7 +519,7 @@ async def test_sc11_fix_through_chat_read_propose_apply(env, tmp_path) -> None:
             return [call("dev.propose_patch", summary="Fix add",
                          edits=[{"path": "calc.py", "find": "return a - b", "replace": "return a + b"}])]  # fmt: skip
         if step == 2:
-            pid = json.loads(tool_msgs(req)[-1].content)["patch_id"]
+            pid = payload(tool_msgs(req)[-1].content)["patch_id"]
             return [call("dev.apply_patch", patch_id=pid)]
         return "Fixed: add now adds."
 

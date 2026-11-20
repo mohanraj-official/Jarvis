@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from jarvis.core.redact import redact, redact_text
+from jarvis.core.redact import REDACTED, is_sensitive_key, redact, redact_text
 
 _STD_ATTRS = set(logging.LogRecord("", 0, "", 0, "", None, None).__dict__) | {"message", "asctime"}
 _configured_lock = threading.Lock()
@@ -33,7 +33,8 @@ class RedactionFilter(logging.Filter):
         record.args = None
         for key, value in list(record.__dict__.items()):
             if key not in _STD_ATTRS:
-                record.__dict__[key] = redact(value)
+                # the key matters too: extra={"password": "..."} (found by the Phase 16 scan)
+                record.__dict__[key] = REDACTED if is_sensitive_key(key) else redact(value)
         return True
 
 

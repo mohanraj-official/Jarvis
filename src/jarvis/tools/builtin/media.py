@@ -190,7 +190,8 @@ class ProbeArgs(StrictModel):
 class MediaProbe(_MediaTool):
     spec = _spec("media.probe", "Read media details",
                  "Duration, format, size, video resolution/codec/frame rate and audio codec of an audio or video file.",
-                 ProbeArgs, ProbeOut, path_args=(("path", "read"),), timeout=60, level=PermissionLevel.READ)  # fmt: skip
+                 ProbeArgs, ProbeOut, path_args=(("path", "read"),), timeout=60, level=PermissionLevel.READ,
+                 trust=TrustLevel.UNTRUSTED)  # file name and metadata come from outside  # fmt: skip
 
     async def run(self, args: ProbeArgs, ctx: ExecutionContext) -> ProbeOut:
         info = await self.svc.probe(Path(args.path))

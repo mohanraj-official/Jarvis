@@ -95,6 +95,7 @@ class ToolExecutor:
         self.capabilities = capabilities
         self.limits = limits
         self.running_elevated = running_elevated
+        self.stop = None  # security.emergency_stop.EmergencyStop (set by services)
 
     # ------------------------------------------------------------------------------------
     async def execute(self, call: ToolCall, ctx: ExecutionContext | None = None) -> ToolResult:
@@ -120,6 +121,9 @@ class ToolExecutor:
         self._publish("tool.started", call, ctx, spec, "running")
         decision: CallDecision | None = None
         try:
+            if self.stop is not None and self.stop.active:  # emergency stop (Phase 16)
+                decision = "denied_policy"
+                self.stop.check()
             if tool is None or spec is None:
                 raise JarvisError(
                     _error(ErrorCode.VALIDATION, f"There is no tool called “{call.tool}”.")

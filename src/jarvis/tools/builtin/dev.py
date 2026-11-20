@@ -382,7 +382,7 @@ class GitStatusTool(_Dev):
     spec = ToolSpec(
         name="git.status", title="Git status", description="Branch, tracking and changed files.",
         input_model=GitArgs, output_model=TextOut, level=PermissionLevel.READ, timeout_s=30,
-        capability="dev_agent",
+        capability="dev_agent", output_trust=TrustLevel.UNTRUSTED,  # file names come from outside
     )  # fmt: skip
 
     async def run(self, args: GitArgs, ctx: ExecutionContext) -> TextOut:

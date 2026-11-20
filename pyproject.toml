@@ -39,6 +39,7 @@ jarvis = "jarvis.app:main"
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.100",
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
     "pytest-cov>=6.0",
@@ -99,6 +100,10 @@ ignore = [
 "src/jarvis/ui/pages/tasks.py" = ["E501"]
 "src/jarvis/ui/components/task_detail_drawer.py" = ["E501"]
 "src/jarvis/ui/pages/system_monitor.py" = ["E501"]
+"src/jarvis/security/injection_guard.py" = ["E501"]
+"src/jarvis/security/emergency_stop.py" = ["E501"]
+"src/jarvis/ui/pages/activity.py" = ["E501"]
+"src/jarvis/ui/pages/permissions.py" = ["E501"]
 "src/jarvis/ui/components/action_card.py" = ["E501"]
 "src/jarvis/ui/pages/settings.py" = ["E501"]
 "src/jarvis/media/*.py" = ["E501"]

@@ -203,6 +203,7 @@ class ActivityPage(PageBase):
 
         def done(result) -> None:
             self.verify_btn.setEnabled(True)
+            self.show_result(result)
             if result.ok:
                 self.verify_pill.set_status(f"Intact · {result.entries} entries", "success")
             else:
@@ -216,6 +217,26 @@ class ActivityPage(PageBase):
                 )
 
         self.ctx.bridge.call(self.security.verify_audit(), done)
+
+    def show_result(self, result) -> None:
+        """The verification result in a dialog (prompt 16 §9), non-blocking."""
+        from datetime import datetime
+
+        from PySide6.QtWidgets import QMessageBox
+
+        when = datetime.now().strftime("%d %b %Y %H:%M:%S")
+        if result.ok:
+            icon, title = QMessageBox.Icon.Information, "Audit log intact"
+            text = (f"All {result.entries} entries were checked on {when}. Each entry's hash matches the "
+                    "previous one, so nothing was changed, removed or inserted.")  # fmt: skip
+        else:
+            icon, title = QMessageBox.Icon.Critical, "Audit log was changed"
+            text = (f"Checked on {when}: the chain breaks at entry #{result.first_bad_seq} "
+                    f"({result.reason}). Entries from there on cannot be trusted. JARVIS never edits "
+                    "its own audit log, so another program or person changed the database.")  # fmt: skip
+        self.result_dialog = QMessageBox(icon, title, text, QMessageBox.StandardButton.Ok, self)
+        self.result_dialog.setModal(False)
+        self.result_dialog.open()
 
     def _on_event(self, ev: Event) -> None:
         if self._visible and ev.topic in ("tool.completed", "tool.started"):

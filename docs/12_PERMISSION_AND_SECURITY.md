@@ -121,7 +121,16 @@ Approval dialogs are modal to the floating/main window but never steal focus fro
 | Heavy task deferral | battery < 20 % (unplugged) or available RAM < 1.5 GB |
 
 ## 10. Emergency stop
-Tray item *Stop everything* and hotkey `Ctrl+Alt+Shift+J`: cancels all tasks, closes automation browser, stops voice, revokes session grants, and pauses the orchestrator until resumed (FR-SEC-015).
+Tray item *Emergency stop* and hotkey `Ctrl+Alt+Shift+J`: cancels all tasks, closes automation browser, stops voice, revokes session grants, and pauses the orchestrator until resumed (FR-SEC-015).
+
+**Implemented (Phase 16):** `security/emergency_stop.py`.
+- **Stage 1** runs on the GUI thread: it sets the flag and kills JARVIS's child processes. It works even if the core loop is busy (tested with a blocked loop).
+- **Stage 2** runs on the core loop:
+  - denies pending approvals and cancels every task;
+  - closes the browser and turns voice off;
+  - revokes session grants and writes an audit entry.
+- **Measured:** 0.03–0.05 s.
+- **While stopped:** the task manager and the executor refuse new work. A red banner offers *Resume*, the only way back.
 
 ## 11. Implementation notes (Phase 5, 2026-11-19)
 - **Policy file:** `config/permission_policy.toml`. Plain keys (`sensitive_paths`, `sensitive_names`) must come before the `[tools."…"]` tables, otherwise TOML puts them inside the last table and the file is invalid. The first draft made exactly this mistake and safe mode caught it.
@@ -247,3 +256,19 @@ Tray item *Stop everything* and hotkey `Ctrl+Alt+Shift+J`: cancels all tasks, cl
 - **Privacy:** `image.convert strip_metadata=true` removes EXIF (camera, GPS) and the colour profile. Generated or processed images stay on the laptop.
 - **Generation:** ComfyUI is contacted only on the loopback address and only if the user runs it. JARVIS never downloads or starts image-generation software by itself.
 - **Resources:** images over 50 MP are refused; the background-removal model is a pinned, checksum-verified download.
+
+## 19. Implementation notes (Phase 16, 2026-11-20)
+- **One guard for outside content** (`security/injection_guard.py`): every web page, file, document, OCR text, transcript, tool output and earlier plan step reaches the model through `wrap()`.
+  - `neutralize()` defangs any form of the block tags (case, spacing, zero-width and full-width characters) and chat role markers.
+  - `signals()` names instruction-like text: the block says so and the approval shows "looks like instructions to an AI: …".
+- **Untrusted listings:** `fs.list`, `fs.search`, `apps.list`, `procs.list`, `git.status` and `media.probe` outputs are now UNTRUSTED, because file, process and app names come from outside (F-02).
+- **Provenance graph:** `TurnOrigin.graph` records, for each call proposed after untrusted content, which sources were in view. Trace events of type `provenance` carry it.
+- **Paths:** reserved device names are refused in any segment (F-03, found by fuzzing).
+- **Logging:** extras are redacted by key name as well as by value (F-04, found by the seeded-secret scan).
+- **UI:** the Activity page's *Verify integrity* now shows a result dialog; the Permissions page shows when the policy file last changed (from the audit log).
+- **Evidence:**
+  - injection corpus: 36 cases, 0 unapproved actions;
+  - hypothesis fuzzing of every tool model, the path guard and the command templates;
+  - no listening ports; secrets scan of the log file and raw DB bytes;
+  - privacy (no unknown network destinations, all data under the data root).
+- **Full review:** `scripts/security_review.md`.

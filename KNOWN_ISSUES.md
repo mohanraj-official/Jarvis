@@ -52,3 +52,6 @@ Runtime bugs, unresolved risks and open questions. Structural constraints live i
 | KI-046 | Limitation | Low | Voice and image model downloads, file batches, plan runs and command runs are not resumed after a restart; run them again (downloads are checksum-verified, results never overwrite). | Accepted (ADR-038) | Press the button again |
 | KI-047 | Limitation | Info | Windows notifications have no action buttons (Qt tray messages); clicking one opens the task in JARVIS. | Accepted | — |
 | KI-048 | Not tested live | Low | The battery gate was tested with simulated battery levels; unplugging below 20 % is an owner check. | Open | `tests/manual/phase15.md` M15-03 |
+| KI-049 | Limitation | Low | Log redaction of `key=value` stops at `&` (kept for URL queries), so a password containing `&` may leave its tail in a log line (F-05). | Accepted | Avoid typing passwords into chat; JARVIS never needs them |
+| KI-050 | Residual risk | Low | Malware already running as your Windows user could read the elevation session key; it still cannot pass the UAC prompt or run anything outside the helper's allowlist (F-06). | Accepted | Keep Windows Security on |
+| KI-051 | Not tested live | Low | The emergency stop hotkey was tested through the app's code path, not by pressing Ctrl+Alt+Shift+J on the real keyboard. | Open | `tests/manual/phase16.md` M16-03 |

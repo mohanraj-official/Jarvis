@@ -147,6 +147,7 @@ class TaskManager:
         self.recheck_s = recheck_s
         self._wake = asyncio.Event()
         self._resumers: dict[str, Resumer] = {}
+        self.gate: Callable[[], str | None] | None = None  # emergency stop (Phase 16)
 
     # -- lifecycle ----------------------------------------------------------------------
     async def start(self) -> list[str]:
@@ -188,6 +189,7 @@ class TaskManager:
     async def submit(self, spec: TaskSpec, fn: TaskFn) -> TaskHandle:
         if not self._accepting:
             raise JarvisError.of(ErrorCode.UNAVAILABLE, "Task manager is not accepting tasks")
+        self._check_gate()
         if spec.resource_class not in self._slots:
             raise JarvisError.of(
                 ErrorCode.VALIDATION, f"unknown resource class {spec.resource_class}"
@@ -278,6 +280,12 @@ class TaskManager:
             entry.ctx.resume_gate.set()
         return entry.snap
 
+    def _check_gate(self) -> None:
+        reason = self.gate() if self.gate is not None else None
+        if reason:
+            raise JarvisError.of(ErrorCode.POLICY_VIOLATION, reason,
+                                 hint="Press Resume (banner or tray) when you want JARVIS to work again.")  # fmt: skip
+
     # -- resource policy (Phase 15) -------------------------------------------------------------
     def wake(self) -> None:
         """Re-check waiting tasks now (a task finished, settings changed, start anyway)."""
@@ -346,6 +354,7 @@ class TaskManager:
     async def resume_task(self, task_id: str, *, reason: str = "resume") -> TaskHandle:
         """Run an interrupted task again (resume) or a failed/timed-out one (retry): same id,
         ``attempt`` + 1, from its checkpoint where the kind keeps one."""
+        self._check_gate()
         snap = self.get(task_id) or (
             await self.repo.get(task_id) if self.repo is not None else None
         )

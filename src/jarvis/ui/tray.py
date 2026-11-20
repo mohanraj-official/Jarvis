@@ -28,6 +28,7 @@ class TrayController(QObject):
     quit_requested = Signal()
     voice_toggled = Signal()
     message_clicked = Signal(str)  # the task id of the last notification ("" if none)
+    emergency_stop = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -42,6 +43,8 @@ class TrayController(QObject):
         self.act_open.triggered.connect(self.open_main)
         self.act_floating = QAction("Floating assistant", self.menu)
         self.act_floating.triggered.connect(self.toggle_floating)
+        self.act_stop = QAction("Emergency stop\tCtrl+Alt+Shift+J", self.menu)
+        self.act_stop.triggered.connect(self.emergency_stop)
         self.act_quit = QAction("Turn off JARVIS", self.menu)
         self.act_quit.triggered.connect(self.quit_requested)
         self.act_voice = QAction("Pause listening", self.menu)
@@ -50,6 +53,7 @@ class TrayController(QObject):
         self.menu.addAction(self.act_open)
         self.menu.addAction(self.act_floating)
         self.menu.addAction(self.act_voice)
+        self.menu.addAction(self.act_stop)
         self.menu.addSeparator()
         self.menu.addAction(self.act_quit)
         self.tray.setContextMenu(self.menu)

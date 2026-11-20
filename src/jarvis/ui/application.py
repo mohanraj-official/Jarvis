@@ -27,6 +27,7 @@ from jarvis.core.logging import setup_logging, shutdown_logging
 from jarvis.core.paths import AppPaths
 from jarvis.core.runtime import CoreRuntime
 from jarvis.core.single_instance import SingleInstance
+from jarvis.security.emergency_stop import HOTKEY as STOP_HOTKEY
 from jarvis.security.service import suggested_locations
 from jarvis.services import Services, build_services
 from jarvis.tasks.notifications import decide, interrupted_notice
@@ -126,6 +127,8 @@ class DesktopApp:
         self.tray.open_main.connect(self.window.bring_to_front)
         self.tray.toggle_floating.connect(self.floating.toggle)
         self.tray.quit_requested.connect(self.quit)
+        self.tray.emergency_stop.connect(self.emergency_stop)
+        self._stop_banner: Banner | None = None
         self.bridge.event.connect(self._on_event)
         self.ctx.extras["floating_hotkey_callback"] = self.floating.toggle
 
@@ -144,6 +147,11 @@ class DesktopApp:
                 "floating", settings.ui.hotkey_floating, self.floating.toggle
             )
             self.tray.set_hotkey_hint(self.hotkey_result.combo if self.hotkey_result.ok else None)
+            self.stop_hotkey = self.hotkeys.register(
+                "emergency_stop", STOP_HOTKEY, self.emergency_stop
+            )
+            if not self.stop_hotkey.ok:
+                log.warning("emergency stop hotkey not available: %s", self.stop_hotkey.error)
         self._closing = False
         if store.load_warning:
             self.ctx.toast("Settings were reset", store.load_warning, "warning")
@@ -235,6 +243,8 @@ class DesktopApp:
                 "success" if ok else "warning",
             )
 
+        if ev.topic == "security.emergency_stop" and ev.payload.get("active"):
+            self._show_stop_banner()  # also when triggered from elsewhere (tests, scripts)
         if ev.topic == "task.finished" and ev.payload.get("kind") != "system.check":
             try:
                 notice = decide(TaskSnapshot.model_validate(ev.payload),
@@ -259,6 +269,40 @@ class DesktopApp:
                 lambda e: self.ctx.toast("Could not add a folder", e.message, "warning"),
             )
         self.ctx.update_settings({"security": {"locations_onboarded": True}})
+
+    # -- emergency stop (Phase 16, FR-SEC-012) -------------------------------------------------
+    def emergency_stop(self) -> None:
+        """Hotkey / tray / button. Stage 1 runs here at once (works even if the core is busy)."""
+        stop = getattr(self.services, "stop", None)
+        if stop is None:
+            return
+        stop.trigger_threadsafe(self.runtime.loop)
+        self._show_stop_banner()
+        self.tray.set_state("idle", "Emergency stop is on")
+
+    def _show_stop_banner(self) -> None:
+        if self._stop_banner is not None:
+            return
+        self._stop_banner = Banner(
+            "Emergency stop: JARVIS cancelled everything, closed its browser, turned voice off and "
+            "revoked this session's permissions. Nothing runs until you resume.",
+            "danger", action_text="Resume", on_action=self.resume_after_stop, dismissible=False,
+        )  # fmt: skip
+        self.window.add_banner(self._stop_banner)
+
+    def resume_after_stop(self) -> None:
+        stop = getattr(self.services, "stop", None)
+        if stop is None:
+            return
+
+        def done(_r=None) -> None:
+            if self._stop_banner is not None:
+                self._stop_banner.hide()
+                self._stop_banner.deleteLater()
+                self._stop_banner = None
+            self.ctx.toast("JARVIS resumed", "You can ask it to do things again.", "success")
+
+        self.bridge.call(stop.release(), done)
 
     def open_task(self, task_id: str) -> None:
         """A notification was clicked: show the window on that task's details."""

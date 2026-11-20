@@ -10,7 +10,7 @@ from typing import Any
 from jarvis.core.redact import redact
 
 EVENT_TYPES = ("route", "plan", "plan.edited", "step.started", "handoff", "tool.call", "tool.result",
-               "retry", "verify", "step.finished", "limit", "run.finished")  # fmt: skip
+               "retry", "verify", "step.finished", "limit", "run.finished", "provenance")  # fmt: skip
 
 
 class Trace:

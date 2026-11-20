@@ -125,6 +125,8 @@ class PermissionsPage(PageBase):
         )
         self.checksum.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         pol.body.addWidget(self.checksum)
+        self.policy_change = Label("Last change: checking…", "muted")
+        pol.body.addWidget(self.policy_change)
         pol.body.addWidget(
             Label(
                 "Read-only here: the policy changes only by editing the file, and each change is "
@@ -170,6 +172,19 @@ class PermissionsPage(PageBase):
     def reload(self) -> None:
         self.ctx.bridge.call(self.security.workspaces(), self._show_locations)
         self._show_grants(self.security.grants())
+        self.ctx.bridge.call(self.security.last_policy_change(), self._show_policy_change)
+
+    def _show_policy_change(self, entry) -> None:
+        """When the policy file last changed (from the audit log, prompt 16 §9)."""
+        if not entry:
+            self.policy_change.setText("Last change: none since JARVIS was first started.")
+            return
+        import json
+
+        when = str(entry.get("ts", ""))[:19].replace("T", " ")
+        prev = (json.loads(entry.get("details_json") or "{}") or {}).get("previous_checksum", "")
+        self.policy_change.setText(f"Last change: detected at start-up on {when} UTC"
+                                   + (f" (before: {prev[:16]}…)" if prev else "") + ".")  # fmt: skip
 
     def _show_locations(self, items: list[Workspace]) -> None:
         self.locations.setRowCount(0)

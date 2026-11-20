@@ -69,6 +69,9 @@ def _long_path(p: str) -> str | None:
     return buf.value if 0 < n < len(buf) else None
 
 
+_RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)$", re.I)
+
+
 def _syntax_check(s: str) -> None:
     if not s or "\x00" in s:
         raise PathRejected("Empty or invalid path.")
@@ -85,6 +88,10 @@ def _syntax_check(s: str) -> None:
         raise PathRejected("Paths containing '..' are not allowed.")
     if any(x != "." and x[-1] in ". " for x in parts):
         raise PathRejected("Path parts may not end with a dot or a space.")
+    # Reserved device names (CON, NUL, COM1…, also "nul.txt") can open a device instead of a
+    # file in any folder; found by fuzzing in Phase 16.
+    if any(_RESERVED.match(x.split(".")[0].rstrip()) for x in parts):
+        raise PathRejected("Windows device names (CON, NUL, COM1…) cannot be file names.")
 
 
 def canonicalize(raw: str) -> Path:

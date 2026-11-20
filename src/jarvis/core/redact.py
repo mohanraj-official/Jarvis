@@ -46,6 +46,10 @@ _SENSITIVE_KEYS = re.compile(
 )
 
 
+def is_sensitive_key(key: str) -> bool:
+    return bool(_SENSITIVE_KEYS.match(key))
+
+
 def redact_text(text: str) -> str:
     for pattern, repl in _PATTERNS:
         text = pattern.sub(repl, text)

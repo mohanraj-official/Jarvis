@@ -76,3 +76,5 @@ Limitations known at Phase 0. Runtime bugs go to `KNOWN_ISSUES.md`; this file co
 | LIM-53 | Steps run one after another (one model at a time on this laptop) | — |
 | LIM-54 | Battery and memory are re-checked at most every 30 s while a task waits (a finishing task wakes it at once) | Start anyway |
 | LIM-55 | Only tasks with their own checkpoint (indexing, model downloads, media transcription) resume after a restart; others must be started again | — |
+| LIM-56 | Injection *detection* is heuristic (34 of 36 corpus cases flagged); safety does not depend on it: every change after untrusted content is asked with its source | Read the approval card |
+| LIM-57 | Emergency stop turns voice off (microphone closed) and revokes this session's permissions; after Resume, turn voice on again if wanted | — |

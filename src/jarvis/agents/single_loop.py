@@ -34,6 +34,7 @@ from jarvis.contracts.tools import (
     ToolSpec,
     TrustLevel,
 )
+from jarvis.security import injection_guard as guard
 from jarvis.security.origin import TurnOrigin
 
 PROMPT_FILE = Path(__file__).resolve().parent / "prompts" / "system_tools.md"
@@ -155,6 +156,9 @@ class ToolLoop:
             ))  # fmt: skip
         new = state.loops.record_call(tc.name, args)
         state.trace.add("tool.call", agent=state.agent_id, tool=tc.name, args=args)
+        edge = state.origin.record_call(tc.name)
+        if edge is not None:  # proposed after untrusted content: asked, with these sources
+            state.trace.add("provenance", agent=state.agent_id, tool=tc.name, sources=edge["from"])
         for attempt in range(MAX_RETRIES + 1):
             ctx = ExecutionContext(
                 agent_id="assistant" if state.agent_id == "main" else state.agent_id,
@@ -180,7 +184,20 @@ class ToolLoop:
         state.calls_made.append(ToolCall(call_id=result.call_id, tool=tc.name, args=args))
         state.results.append(result)
         if result.trust is TrustLevel.UNTRUSTED:
-            state.origin.saw(result, self._source(tc))
+            source = self._source(tc)
+            found = (
+                guard.signals(json.dumps(result.output, ensure_ascii=False, default=str))
+                if result.output
+                else []
+            )
+            if found:  # shown in approvals: "web.read https://… (looks like instructions: …)"
+                source += f" (looks like instructions to an AI: {', '.join(found)})"
+                state.trace.add(
+                    "limit",
+                    agent=state.agent_id,
+                    reason=f"injection-like text from {tc.name}: {', '.join(found)}",
+                )
+            state.origin.saw(result, source)
         self._note_sources(tc, result, state)
         spec = self.registry.get(tc.name)
         state.actions.append(
@@ -232,7 +249,7 @@ class ToolLoop:
             if result.truncated or len(body) >= RESULT_CHARS:
                 body += " [output shortened]"
             if result.trust is TrustLevel.UNTRUSTED:
-                body = wrap_untrusted(f"tool:{tc.name}", body, False)
+                body = wrap_untrusted(tc.name, body, False, kind_of(tc.name))
         else:
             err = result.error
             body = json.dumps(
@@ -270,3 +287,20 @@ def _inputs(arguments: dict) -> list[str]:
         return [str(x) for x in paths[:8]]
     path = arguments.get("path")
     return [path] if isinstance(path, str) else []
+
+
+def kind_of(tool: str) -> str:
+    """How the model is told what an untrusted block is."""
+    if tool.startswith("web."):
+        return "web"
+    if tool in ("screen.ocr", "screen.what_is_here", "uia.list_windows", "uia.inspect"):
+        return "ocr"
+    if tool == "image.describe":
+        return "image"
+    if tool.startswith("media."):
+        return "transcript"
+    if tool.startswith(("fs.", "dev.", "git.")):
+        return "file"
+    if tool == "memory.search":
+        return "document"
+    return "tool"

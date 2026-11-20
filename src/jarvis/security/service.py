@@ -136,6 +136,10 @@ class SecurityService:
         return self.approvals.resolve(approval_id, decision)
 
     # -- authorised locations --------------------------------------------------------------
+    async def last_policy_change(self) -> dict[str, Any] | None:
+        """The most recent change of the policy file seen at start-up (from the audit log)."""
+        return await self.audit.last("policy.changed")
+
     async def workspaces(self) -> list[Workspace]:
         return await self.workspace_repo.all()
 

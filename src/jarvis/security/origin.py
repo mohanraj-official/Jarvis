@@ -1,5 +1,4 @@
-"""Origin tracking scaffolding (docs/12 §6, docs/11 §4.3). The full prompt-injection suite is
-Phase 16; this module defines the rule the executor and agents use from Phase 6 on.
+"""Origin tracking (docs/12 §6, docs/11 §4.3; completed in Phase 16).
 
 A turn starts TRUSTED (the user typed or said it). As soon as the turn reads untrusted content
 (a web page, a file's contents, OCR text, a tool output marked untrusted), later tool calls in
@@ -17,9 +16,21 @@ from jarvis.contracts.tools import ToolResult, TrustLevel
 
 @dataclass
 class TurnOrigin:
-    """Tracks the trust state of one agent turn."""
+    """Tracks the trust state of one agent turn, and its provenance graph: for every tool call
+    proposed after untrusted content arrived, which untrusted results were in view (edges
+    source → call). The approval shows the sources; the trace keeps the graph."""
 
     sources: list[str] = field(default_factory=list)
+    # [{"call": tool, "call_id": id, "from": [sources]}]
+    graph: list[dict] = field(default_factory=list)
+
+    def record_call(self, tool: str, call_id: str = "") -> dict | None:
+        """Note a proposed call; returns its provenance edge (None if the turn is trusted)."""
+        if not self.sources:
+            return None
+        edge = {"call": tool, "call_id": call_id, "from": list(self.sources)}
+        self.graph.append(edge)
+        return edge
 
     @property
     def level(self) -> TrustLevel:

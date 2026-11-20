@@ -4,6 +4,22 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
+### 2026-11-20: Phase 16: Security hardening (v0.16.0)
+- **New (dev-only, owner-approved):** `hypothesis` for fuzzing. `pip-audit` was run once through a temporary environment (77 packages, no known vulnerabilities) and then removed.
+- **Emergency stop** (Ctrl+Alt+Shift+J, tray, or button): in 0.03–0.05 s JARVIS cancels every task, kills its helper processes, closes its browser, turns voice off and revokes this session's permissions. Nothing starts again until you press Resume. It works even when JARVIS is busy.
+- **Prompt-injection defences completed:**
+  - all outside content (web, files, documents, screen text, transcripts, earlier plan steps) goes through one guard that cannot be broken out of;
+  - instruction-like text is flagged on the approval card;
+  - file, app and process names are treated as outside content;
+  - tested with 36 hostile texts: nothing was ever done without your approval.
+- **Fixed (found by the new tests):**
+  - lookalike closing tags could break out of the untrusted block;
+  - Windows device names like CON were accepted as file paths;
+  - a password passed to a log call as a named field was written in plain text;
+  - file names in folder listings were trusted.
+- **Activity:** *Verify integrity* shows a result dialog. **Permissions** shows when the policy file last changed.
+- **New documents:** `THIRD_PARTY_LICENSES.md` (every package, model and external program, with copyleft and non-commercial items assessed) and `scripts/security_review.md` (STRIDE against the real code; no open High or Medium findings).
+
 ### 2026-11-20: Phase 15: Background task manager and notifications (v0.15.0)
 - **No new packages or downloads.**
 - **Battery and memory aware:** heavy background work (AI model jobs, transcription) waits while the laptop is unplugged below 20 % or has less than 1.5 GB free, and runs side by side with the AI model only when there is memory for both.

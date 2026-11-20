@@ -112,7 +112,7 @@ class Agent:
             if self.loop.registry.get(n)
         ]
         context = "\n".join(
-            wrap_untrusted(c.source or c.kind, c.text, False) if c.trust is TrustLevel.UNTRUSTED else c.text
+            wrap_untrusted(c.source or c.kind, c.text, False, "step") if c.trust is TrustLevel.UNTRUSTED else c.text
             for c in req.context
         )  # fmt: skip
         user = req.goal if not context else f"{req.goal}\n\nFrom earlier steps:\n{context}"

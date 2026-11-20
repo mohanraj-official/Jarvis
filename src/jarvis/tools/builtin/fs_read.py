@@ -89,6 +89,7 @@ class FsList(Tool):
         level=PermissionLevel.READ,
         timeout_s=15,
         path_args=(("path", "read"),),
+        output_trust=TrustLevel.UNTRUSTED,  # names come from outside (Phase 16)
     )
 
     def __init__(self, limits: Limits, is_sensitive=None) -> None:
@@ -317,6 +318,7 @@ class FsSearch(Tool):
         level=PermissionLevel.READ,
         timeout_s=60,
         path_args=(("path", "read"),),
+        output_trust=TrustLevel.UNTRUSTED,  # names come from outside (Phase 16)
     )
 
     CONTENT_LIMIT = 2_000_000  # only look inside text files up to 2 MB

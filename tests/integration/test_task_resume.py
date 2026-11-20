@@ -67,6 +67,20 @@ asyncio.run(main())
 """
 
 
+def peek(path: Path):
+    """Progress of the child's indexing, read-only (the child owns the database)."""
+    import sqlite3
+
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=1)
+        try:
+            return con.execute("SELECT files_done, checkpoint FROM indexed_folders").fetchone()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return None  # not created yet, or busy: look again
+
+
 async def open_db(path: Path) -> Database:
     await asyncio.to_thread(migrate.migrate, path, path.parent / "backups")
     db = Database(path)
@@ -92,11 +106,7 @@ async def test_sc17_crash_during_indexing_then_resume(tmp_path: Path) -> None:
         while time.monotonic() < deadline:
             await asyncio.sleep(0.2)
             if db_path.exists():
-                db = await open_db(db_path)
-                try:
-                    row = await db.fetchone("SELECT files_done, checkpoint FROM indexed_folders")
-                finally:
-                    await db.close()
+                row = peek(db_path)  # read-only: never migrate a database another process writes
                 if row and row[1] and row[0] >= 40:
                     done = row[0]
                     break

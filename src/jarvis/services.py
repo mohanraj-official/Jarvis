@@ -42,6 +42,7 @@ from jarvis.media.service import MediaService
 from jarvis.memory.indexer import DocumentIndexer
 from jarvis.memory.service import MemoryService
 from jarvis.security.elevation.client import ElevationClient, is_elevated
+from jarvis.security.emergency_stop import EmergencyStop
 from jarvis.security.service import SecurityService
 from jarvis.security.web_policy import WebPolicy
 from jarvis.tasks.manager import TaskManager
@@ -95,6 +96,7 @@ class Services:
     media: MediaService | None = None
     agents: Orchestrator | None = None
     retention: RetentionScheduler | None = None
+    stop: EmergencyStop | None = None
     resumable_tasks: list[str] = field(default_factory=list)  # interrupted, can be resumed
     requeued_tasks: list[str] = field(default_factory=list)  # waiting at exit, queued again
 
@@ -307,6 +309,12 @@ async def build_services(
     )
     chat.orchestrator = orchestrator
     dev.executor = executor
+    # Phase 16: emergency stop (FR-SEC-012); the task manager and the executor refuse new work
+    stop = EmergencyStop(
+        tasks=tasks, procs=procs, security=security, bus=bus, browser=browser, voice=voice
+    )
+    tasks.gate = stop.reason
+    executor.stop = stop
     # Phase 15: tasks that can be rebuilt after a restart, then re-queue what was still waiting
     tasks.register_resumer("memory.index", indexer.resumer)
     tasks.register_resumer("model.download", models.download_resumer)
@@ -355,6 +363,7 @@ async def build_services(
         media=media,
         agents=orchestrator,
         retention=retention,
+        stop=stop,
         resumable_tasks=resumable,
         requeued_tasks=requeued,
         migration=report,
