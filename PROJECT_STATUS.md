@@ -37,7 +37,10 @@
 | Balanced | qwen3:4b-instruct | 2.50 GB | Apache-2.0 | 12.7 tokens/s · first token 0.41 s · 3.1 GB RAM |
 | Fast | qwen3:1.7b | 1.36 GB | Apache-2.0 | 20–26 tokens/s · first token 0.24–0.29 s · 1.9 GB RAM |
 
-## Test status (last run 2026-11-20, `scripts\check.ps1`, version 1.0.0, soak test running alongside)
+## Test status
+**2026-11-27** (`pytest`, after the KI-061 fix): 2 769 passed, 1 failed (SC-06 live search, headless). After the KI-027 fallback, SC-06 runs in a visible window and passes (search → open → read, 124 s).
+
+**2026-11-20** (`scripts\check.ps1`, version 1.0.0, soak test running alongside)
 - Main run **2 755 passed, 3 failed** (28 min 28 s); timing run 8 passed, 2 failed.
   - `test_imports` rule: a helper launch used `subprocess` outside `core/procs`: **fixed**, passes.
   - `test_screen_capture_live`: the Windows lock screen was captured (session locked while away, KI-058).
@@ -54,7 +57,6 @@ Nothing.
 
 ## Failed tests
 - `test_cold_start_idle_and_clean_shutdown`: 3 s target not met (packaged 3.5 s, KI-052, owner decision M18-12).
-- `test_live_sc06_search_the_web_and_summarise`: Bing results (KI-027).
 - `test_screen_capture_live`: lock screen during the run (KI-058).
 
 ## Outstanding issues

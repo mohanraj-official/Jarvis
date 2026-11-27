@@ -190,6 +190,11 @@ async def test_live_sc06_search_the_web_and_summarise(live) -> None:
     if not browsers_installed():
         pytest.skip("No browser installed")
     live.auto_allow = True  # opening result pages is approved; the requests are checked below
+    # Visible window, as in the app (browser.headless defaults to False). Headless Chrome is
+    # answered differently by the engines (2026-11-27: Bing gave DMV-hearing pages for this
+    # query, DuckDuckGo a bot check; visible: both correct), so headless did not test the real
+    # search path (KI-027).
+    live.browser.store.update({"browser": {"headless": False}})
     msg, secs = await ask(
         live,
         "Search the web for the latest PySide6 release notes and summarise them in three bullet points with the source URL.",

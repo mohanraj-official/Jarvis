@@ -8,6 +8,8 @@ All notable changes are recorded here. Format: date · phase · summary.
 - **Soak test done** (8.01 h, 10 589 operations): no memory, handle or thread growth; clean exit (KI-055).
 - **Fixed:** switching between the Fast and Balanced models no longer refuses an answer for "not enough free memory" right after unloading the other model. JARVIS now waits up to 5 s for Ollama to release the memory, and logs the figures (KI-061).
 - **Docs:** Smart App Control blocks unsigned programs such as JARVIS (KI-060, docs/16 §7, LIM-64).
+- **Web search fallback:** when the chosen engine (Bing by default) returns only unrelated pages or a bot check, JARVIS tries the other engine (DuckDuckGo) once before giving up; the result says which engine answered. Search may now take up to 90 s (was 60 s) (KI-027).
+- **Found:** the unrelated Bing results came from headless Chrome, which only the tests used. The live web-research test (SC-06) now uses a visible window like the app, and passes.
 
 ### 2026-11-20: Phase 18: Packaging and release (v1.0.0)
 - **New (owner-approved):** `pyinstaller` 6.22.3 and `pyinstaller-hooks-contrib` 2026.9 as dev-only build tools (GPL-2.0+ with the bootloader exception; they are not part of the app), with `altgraph`, `pefile`, `setuptools`. Inno Setup 6.7.3 installed per-user through winget.

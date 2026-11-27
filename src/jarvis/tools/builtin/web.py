@@ -18,6 +18,7 @@ Rules enforced here, on top of the permission engine:
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
 from pathlib import Path
@@ -72,6 +73,8 @@ FLAGGED_EXT = {
     ".lnk",
 }
 MAX_DOWNLOAD = 500 * 2**20
+OTHER_ENGINE = {"bing": "duckduckgo", "duckduckgo": "bing"}
+log = logging.getLogger(__name__)
 NETWORK = frozenset({RiskFlag.NETWORK})
 
 
@@ -144,13 +147,14 @@ class WebSearch(_Web):
     spec = ToolSpec(
         name="web.search",
         title="Search the web",
-        description="Search the web (Bing or DuckDuckGo results page, no key) and return titles, "
-        "addresses and snippets. Results are untrusted data.",
+        description="Search the web (Bing or DuckDuckGo results page, no key; the other engine is "
+        "tried when the first gives nothing usable) and return titles, addresses and snippets. "
+        "Results are untrusted data.",
         input_model=SearchArgs,
         output_model=SearchOut,
         level=PermissionLevel.READ,
         risks=NETWORK,
-        timeout_s=60,
+        timeout_s=90,  # up to four result pages: retry with key terms, then the other engine
         resource_class="browser",
         output_trust=TrustLevel.UNTRUSTED,
     )
@@ -176,19 +180,42 @@ class WebSearch(_Web):
             )
         return parse_results(engine, html, limit)
 
-    async def run(self, args: SearchArgs, ctx: ExecutionContext) -> SearchOut:
-        engine = self.svc.settings.search_engine
-        query = args.query
-        results = await self._search_once(engine, query, args.max_results)
+    async def _search_engine(
+        self, engine: str, query: str, limit: int
+    ) -> tuple[list[SearchResult], str]:
+        results = await self._search_once(engine, query, limit)
         if relevant(results, query) < 2:
             # Search engines sometimes return unrelated pages to automated clients for wordy
             # queries (seen: "latest PySide6 release notes" → Google Translate pages). Retry once
             # with the key terms only.
             key = key_terms(query)
             if key and key != query:
-                retry = await self._search_once(engine, key, args.max_results)
+                retry = await self._search_once(engine, key, limit)
                 if relevant(retry, key) > relevant(results, query):
                     results, query = retry, key
+        return results, query
+
+    async def run(self, args: SearchArgs, ctx: ExecutionContext) -> SearchOut:
+        engine = self.svc.settings.search_engine
+        error: JarvisError | None = None
+        try:
+            results, query = await self._search_engine(engine, args.query, args.max_results)
+        except JarvisError as exc:  # e.g. a "prove you are human" page
+            results, query, error = [], args.query, exc
+        if not results or relevant(results, query) == 0:
+            # KI-027: Bing sometimes answers an automated browser with unrelated pages for a
+            # whole session. Ask the other engine once before giving up.
+            other = OTHER_ENGINE[engine]
+            log.info("web.search: %s gave nothing usable, trying %s", engine, other)
+            try:
+                alt, alt_query = await self._search_engine(other, args.query, args.max_results)
+            except JarvisError as exc:
+                log.info("web.search: %s failed too: %s", other, exc.info.message)
+                alt, alt_query = [], args.query
+            if alt and relevant(alt, alt_query) > (relevant(results, query) if results else -1):
+                results, query, engine, error = alt, alt_query, other, None
+        if error is not None:
+            raise error
         if not results:
             raise JarvisError.of(
                 ErrorCode.UNAVAILABLE,
@@ -198,8 +225,8 @@ class WebSearch(_Web):
         if relevant(results, query) == 0:
             raise JarvisError.of(
                 ErrorCode.NOT_FOUND,
-                "The search returned only unrelated pages.",
-                hint="Try different words, or switch the search engine in Settings.",
+                "The search returned only unrelated pages (Bing and DuckDuckGo both tried).",
+                hint="Try different words, or open a site you know directly.",
             )
         return SearchOut(engine=engine, query=query, results=results)
 
