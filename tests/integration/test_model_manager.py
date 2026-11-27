@@ -148,6 +148,45 @@ async def test_other_models_unloaded_only_when_memory_is_short(
     assert ("gemma3:4b" not in fake.loaded_models) is unloaded
 
 
+@pytest.mark.parametrize("released", [True, False])
+async def test_waits_for_unloaded_memory_before_refusing(
+    mm: ModelManager, monkeypatch, released: bool
+) -> None:
+    """Soak 2026-11-26: Ollama frees an unloaded model's RAM a moment after answering, so the
+    guard must re-check for a while instead of refusing on the first reading."""
+    await mm.set_profile("balanced", "qwen3:4b")
+    monkeypatch.setattr(ModelManager, "UNLOAD_SETTLE_S", 0.3)
+    monkeypatch.setattr(ModelManager, "UNLOAD_POLL_S", 0.01)
+    vm = namedtuple("vm", "total available")
+    state = {"avail_gb": 1}
+    monkeypatch.setattr(
+        "jarvis.brain.model_manager.psutil.virtual_memory",
+        lambda: vm(16 * 2**30, state["avail_gb"] * 2**30),
+    )
+    fake = mm.fake
+    fake.loaded_models = ["gemma3:4b"]
+
+    async def loaded():
+        return [LoadedModel(name=n, size_bytes=3_000_000_000) for n in fake.loaded_models]
+
+    real_unload = fake.unload
+
+    async def unload(name: str) -> None:
+        await real_unload(name)
+        if released:  # memory comes back only after a short delay, as with Ollama
+            asyncio.get_running_loop().call_later(0.05, state.update, {"avail_gb": 8})
+
+    fake.loaded = loaded
+    fake.unload = unload
+    if released:
+        assert await mm.ensure_ready("balanced") == "qwen3:4b"
+    else:
+        with pytest.raises(JarvisError) as err:
+            await mm.ensure_ready("balanced")
+        assert err.value.code is ErrorCode.RESOURCE_LIMIT
+    assert "gemma3:4b" not in fake.loaded_models
+
+
 async def test_memory_guard(mm: ModelManager, monkeypatch) -> None:
     await mm.set_profile("balanced", "qwen3:4b")
     vm = namedtuple("vm", "total available")(16 * 2**30, 1 * 2**30)

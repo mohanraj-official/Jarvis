@@ -106,6 +106,9 @@ class EngineState(BaseModel):
 
 
 class ModelManager:
+    UNLOAD_SETTLE_S = 5.0  # how long to wait for an unloaded model's memory to come back
+    UNLOAD_POLL_S = 0.25
+
     def __init__(
         self,
         provider: LLMProvider,
@@ -297,11 +300,14 @@ class ModelManager:
         need_mb = entry.ram_mb if entry else 0
         avail_mb = psutil.virtual_memory().available // 2**20
         if avail_mb - need_mb < KEEP_FREE_MB:
+            unloaded = False
             for m in loaded:
                 if m.size_bytes > SMALL_MODEL_BYTES:
                     log.info("unloading %s to make room for %s", m.name, tag)
                     await self.provider.unload(m.name)
-            avail_mb = psutil.virtual_memory().available // 2**20
+                    unloaded = True
+            if unloaded:
+                avail_mb = await self._wait_for_released_memory(need_mb, avail_mb)
         if need_mb and avail_mb < need_mb * 0.8:
             raise JarvisError.of(
                 ErrorCode.RESOURCE_LIMIT,
@@ -310,6 +316,26 @@ class ModelManager:
                 hint="Close memory-heavy apps (browsers, IDEs) or use the Fast profile.",
             )
         return tag
+
+    async def _wait_for_released_memory(self, need_mb: int, before_mb: int) -> int:
+        """Poll free memory after an unload until the new model fits or ``UNLOAD_SETTLE_S``.
+
+        Ollama answers the unload request before its runner process has exited, so reading
+        free memory straight away still counts the old model (soak 2026-11-26: 66 of 123
+        chats refused with ~2 GB "available" right after a 1.8 GB model was unloaded).
+        """
+        deadline = time.monotonic() + self.UNLOAD_SETTLE_S
+        avail_mb = psutil.virtual_memory().available // 2**20
+        while avail_mb < need_mb * 0.8 and time.monotonic() < deadline:
+            await asyncio.sleep(self.UNLOAD_POLL_S)
+            avail_mb = psutil.virtual_memory().available // 2**20
+        log.info(
+            "free memory after unload: %d MB -> %d MB (%s)",
+            before_mb,
+            avail_mb,
+            "enough" if avail_mb >= need_mb * 0.8 else "still short",
+        )
+        return avail_mb
 
     def options(self, **overrides: Any) -> GenerationOptions:
         base = {"num_thread": self.settings.num_thread, "num_ctx": self.settings.num_ctx}

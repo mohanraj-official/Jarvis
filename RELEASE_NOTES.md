@@ -39,7 +39,7 @@ Start to a usable window 3.5 s (first launch after install ~7.5 s while antiviru
 ## Known issues
 See [KNOWN_ISSUES.md](KNOWN_ISSUES.md). Most relevant:
 - Start-up is 3.5 s against a 3 s target (KI-052).
-- Not code-signed (KI-057).
+- Not code-signed (KI-057). **With Windows Smart App Control on, JARVIS cannot run at all** ("An Application Control policy has blocked this file"); it has to be turned off first (KI-060, docs/16 §7).
 - Web search through Bing sometimes returns unrelated pages to an automated browser; JARVIS says so instead of using them (KI-027).
 - A small local model makes mistakes: every change is shown to you first (KI-037).
 

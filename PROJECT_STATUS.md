@@ -70,9 +70,9 @@ See `KNOWN_ISSUES.md` (KI-001…KI-059). KI-001 (estimates) and KI-003 (iGPU unk
 - Decide on M6-03 (real UAC install of 7-Zip) before or after Phase 7.
 - Install the real thing: `build\release\JARVIS-1.0.0-setup.exe` (check its SHA-256 first, `RELEASE_NOTES.md`), then M18-06…11.
 - Decide on start-up (3.5 s vs the 3 s target, M18-12): accept, or evaluate Nuitka.
-- The 8 h soak finishes about 04:12; its `soak_runs/full/summary.json` closes KI-055.
+- The 8 h soak is done (2026-11-26/27, `soak_runs/full3`): no leaks, clean exit; it found KI-061 (fixed, not yet re-measured).
 - Optional: publish `JARVIS-1.0.0-setup.exe` and `SHA256SUMS.txt` as a GitHub release (asked separately; not done).
-- Git: Phases 0–17 are on GitHub (`mohanraj-official/Jarvis`). Phase 18 is not committed yet.
+- Git: Phases 0–18 are on GitHub (`mohanraj-official/Jarvis`).
 
 ## Module status overview
 | Phase | Module | Status |
@@ -93,5 +93,5 @@ See `KNOWN_ISSUES.md` (KI-001…KI-059). KI-001 (estimates) and KI-003 (iGPU unk
 | 14 | Orchestration | **Implemented & tested** (9 agents; keyword routing 95.6 %; plans with Run/Edit/Retry/Skip/Cancel; plan run with the real model is an owner check) |
 | 15 | Task manager (completion) | **Implemented & tested** (battery/memory policy, resume/retry, notifications, retention) |
 | 16 | Security hardening | **Implemented & tested** (injection guard, emergency stop, fuzzing, secrets/privacy/hardening checks, licence audit; findings in `scripts/security_review.md`) |
-| 17 | Integration & E2E | **Implemented & tested** (20 scenarios with evidence; perf, faults, soak harness; 9 defects fixed; cold start missed, 8 h soak pending) |
+| 17 | Integration & E2E | **Implemented & tested** (20 scenarios with evidence; perf, faults, soak harness; 9 defects fixed; cold start missed; 8 h soak done 2026-11-27, KI-061 fixed) |
 | 18 | Packaging | **Implemented & tested** (v1.0.0 installer; build, smoke and installer tests; start-up 3.5 s packaged) |

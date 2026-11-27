@@ -86,7 +86,7 @@ Evidence for each is listed in `tests/e2e/test_scenarios.py::SCENARIOS` and chec
 |---|---|---|---|---|---|---|
 | 1 (before fix) | 55 min (ended from outside) | 1 393 (16 real-model chats) | 0 | **private +245 MB in 40 min** | flat / flat | max 511 ms |
 | 2 (after fix, faster pace, no chat) | 18 min | 2 090 | 0 | private +9 MB | flat / flat | max 211 ms |
-| 3 full | 8 h | pending (needs the charger) | | | | |
+| 3 full (2026-11-26/27, `soak_runs/full3`) | 8.01 h, clean exit | 10 589 (123 real-model chats) | 66 (0.6 %), all chats refused by the memory check (KI-061, fixed) | RSS +3.3 MB/h, private +2.4 MB/h | 565 → 566 / 17 → 18 | p95 93 ms; max 818 ms, both > 500 ms stalls at Windows' Modern Standby entry |
 
 Run 1 found the leak: the Tasks page kept a widget for every finished task (~185 KB each). Fixed (newest 300 shown), with a regression test.
 
@@ -121,5 +121,5 @@ Run 1 found the leak: the Tasks page kept a widget for every finished task (~185
 ## 9. Phase 18 addendum (v1.0.0, 2026-11-20)
 - **Sign-off:** the owner signed off this report with "speed up start-up in Phase 18".
 - **Start-up (item 1):** packaged 3.5–3.6 s, first launch after install 7.5 s (antivirus scan); from source 4.3 s. Still above 3 s (KI-052); the owner decides whether to accept it or evaluate Nuitka.
-- **Soak (item 2):** the 8 h run is in progress (0 errors and flat RSS at 3.4 h); result to be added from `soak_runs/full/summary.json`.
+- **Soak (item 2):** done on 2026-11-26/27 (§5 run 3): no leak, handles and threads flat, clean exit, audit chain intact. The summary's own verdict is `"ok": false` only because of the GUI-stall check (818 ms vs 500 ms); both stalls fell on the second Windows put the screen into Modern Standby, with the GUI thread idle in Qt's event loop. The run found one defect: the model-switch memory check (KI-061, fixed). Earlier attempts were ended by a closed console (4.4 h, 0 errors) and by Smart App Control (KI-060).
 - **Packaging:** smoke test of the built and installed program and the install → upgrade → uninstall test all pass (`tests/manual/phase18.md`).

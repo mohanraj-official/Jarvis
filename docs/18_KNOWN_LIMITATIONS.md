@@ -84,3 +84,4 @@ Limitations known at Phase 0. Runtime bugs go to `KNOWN_ISSUES.md`; this file co
 | LIM-61 | The Tasks page shows the newest 300 finished tasks; older ones stay in the database | — |
 | LIM-62 | The installer is not code-signed; Windows SmartScreen may warn the first time | Check the SHA-256 checksum, then More info → Run anyway |
 | LIM-63 | Models, Ollama and FFmpeg are not inside the installer (size and licences); JARVIS installs each when you ask, showing size and licence | — |
+| LIM-64 | JARVIS does not run while Windows Smart App Control is on: its programs are not code-signed (a trusted certificate costs money) | Turn Smart App Control off (Windows Security → App & browser control); on many Windows 11 versions this cannot be undone without resetting Windows |

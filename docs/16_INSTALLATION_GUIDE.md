@@ -98,7 +98,6 @@ None: all features are in the main dependency list (`pyproject.toml`). The dev g
 **Uninstall:** Settings → Apps → JARVIS → Uninstall. You are asked whether to delete your data (default: keep it).
 
 **Build it yourself:** `powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1` (needs Inno Setup 6: `winget install --id JRSoftware.InnoSetup -e --scope user`). Output: `build\release\`.
-elease\`.
 
 ## 7. Troubleshooting
 | Symptom | Check |
@@ -108,5 +107,6 @@ elease\`.
 | Very slow answers | Switch to Fast profile; close memory-heavy apps; check System Monitor |
 | No microphone | Windows Settings → Privacy & security → Microphone → allow desktop apps |
 | SmartScreen blocks the installer | Check the SHA-256 (§6), then More info → Run anyway |
+| "An Application Control policy has blocked this file" (installer, `jarvis.exe`, or `uv run python`) | Windows **Smart App Control** is on and blocks unsigned programs (KI-060). There is no "Run anyway". JARVIS runs only with it off: Windows Security → App & browser control → Smart App Control settings → Off. Read Windows' warning first: on many Windows 11 versions it cannot be turned back on without resetting Windows |
 | Antivirus quarantines `jarvis.exe` | PyInstaller programs are sometimes flagged by mistake; check the SHA-256, then restore it and add an exclusion for `%LOCALAPPDATA%\Programs\JARVIS` |
 | Missing `VCRUNTIME140.dll` | The build includes the runtime it needs; if Windows still reports it, install the Microsoft Visual C++ Redistributable (x64) |
