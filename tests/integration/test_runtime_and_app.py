@@ -196,6 +196,21 @@ def test_selftest_passes_and_is_fast(child_env: dict[str, str]) -> None:
     assert any(json.loads(line)["msg"] == "JARVIS stopped" for line in log_lines)
 
 
+def test_selftest_runs_while_the_app_is_open(child_env: dict[str, str]) -> None:
+    """The app's lock is held (as by an open JARVIS window); a self-test of another data folder
+    must still run, not hand off to the window and exit 0 having tested nothing."""
+    app_lock = SingleInstance()  # the default lock an installed app holds
+    held = app_lock.acquire()
+    try:
+        res = _run_cli(["--headless", "--selftest"], child_env)
+        assert res.returncode == 0, res.stderr
+        assert "already running" not in res.stdout
+        assert json.loads(res.stdout)["ok"] is True
+    finally:
+        if held:
+            app_lock.release()
+
+
 def test_selftest_requires_headless(child_env: dict[str, str]) -> None:
     res = _run_cli(["--selftest"], child_env)
     assert res.returncode == 2

@@ -1,6 +1,6 @@
 [project]
 name = "jarvis"
-version = "1.0.0"
+version = "1.0.1"
 description = "JARVIS — local-first personal AI operating assistant for Windows"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"

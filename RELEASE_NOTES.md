@@ -1,17 +1,23 @@
-# JARVIS 1.0.0 (2026-11-20)
+# JARVIS 1.0.1 (2026-11-27)
 
 Your personal AI assistant for Windows 11. It runs a language model on your own laptop and does real work for you: answers, files and apps, the web, memory, voice, your screen, code projects, images, audio and video. Every action is checked against your permissions, asked when it changes something, and recorded in an activity log you can verify.
 
 ## Download and check
 | File | Size | SHA-256 |
 |---|---|---|
-| `JARVIS-1.0.0-setup.exe` | 168 MB | `20cf416c348e81e38da46b77472de2d08002c8a11bab7a596a3118ab8f1a3f11` |
+| `JARVIS-1.0.1-setup.exe` | 168 MB | `0a1e3a9301347aa335240d5c235627a5df2446de01afc146b49872b02a5db9f6` |
 
 Check before running:
 ```powershell
-Get-FileHash .\JARVIS-1.0.0-setup.exe -Algorithm SHA256
+Get-FileHash .\JARVIS-1.0.1-setup.exe -Algorithm SHA256
 ```
 The installer is **not code-signed** (a certificate costs money). If Windows SmartScreen says *Windows protected your PC*, choose *More info* → *Run anyway*, but only after the checksum matches.
+
+## New in 1.0.1
+- A fresh install uses the models you already have in Ollama: no "AI engine: setup needed" until you pick each profile (KI-062).
+- Switching between the Fast and Balanced models no longer refuses an answer for "not enough free memory" right after the other model is unloaded (KI-061).
+- Web search tries DuckDuckGo when Bing gives only unrelated pages or a bot check, and the other way round (KI-027).
+- 8-hour soak test: no memory, handle or thread growth (KI-055).
 
 ## Install
 - For your Windows user only; **no administrator rights** needed.

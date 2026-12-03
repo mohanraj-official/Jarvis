@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import sys
@@ -53,8 +54,17 @@ def main(argv: list[str] | None = None) -> int:
     # Imported lazily: pywin32 is only needed once we actually start.
     from jarvis.core.single_instance import SingleInstance
 
-    instance = SingleInstance(args.instance)
+    name = args.instance
+    if args.selftest and name is None:
+        # A self-test checks its own data folder. With the app's lock it handed off to an open
+        # JARVIS window and exited 0 having tested nothing (found 2026-11-27, release smoke test
+        # while the installed app was open).
+        name = "selftest-" + hashlib.sha256(str(paths.root).lower().encode()).hexdigest()[:12]
+    instance = SingleInstance(name)
     if not instance.acquire():
+        if args.selftest:
+            print("Another self-test is using this data folder.", file=sys.stderr, flush=True)
+            return 3
         delivered = instance.notify_primary()
         print(
             "JARVIS is already running" + (" - asked it to come forward." if delivered else "."),

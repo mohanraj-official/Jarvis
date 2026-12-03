@@ -184,6 +184,8 @@ class ModelManager:
                 if name not in self._show_cache:
                     with contextlib.suppress(JarvisError):
                         self._show_cache[name] = await self.provider.show(name)
+        if installed and not self.settings.profiles_initialised:
+            await self._assign_installed_models(installed)
         stored = await self.repo.all()
         profiles = self.settings.profiles.model_dump()
         vm = psutil.virtual_memory()
@@ -224,6 +226,25 @@ class ModelManager:
         self._update_capability(state, installed)
         self.bus.publish("model.status", state)
         return state
+
+    async def _assign_installed_models(self, installed: dict[str, ModelInfo]) -> None:
+        """First run: fill each empty profile with an installed catalog model meant for it
+        (recommended first, then catalog order), so models already in Ollama work at once.
+
+        Runs once (``profiles_initialised``); never replaces a profile the user has set.
+        Found 2026-11-27: a fresh install with three models in Ollama showed "AI engine:
+        setup needed" until each profile was picked by hand.
+        """
+        current = self.settings.profiles.model_dump()
+        picks: dict[str, str] = {}
+        for entry in sorted(self.catalog.models, key=lambda e: not e.recommended):
+            if entry.tag in installed and not current.get(entry.profile):
+                picks.setdefault(entry.profile, entry.tag)
+        update: dict[str, Any] = {"profiles_initialised": True}
+        if picks:
+            update["profiles"] = picks
+            log.info("assigned installed models to empty profiles: %s", picks)
+        await asyncio.to_thread(self.store.update, {"models": update})
 
     def _update_capability(self, state: EngineState, installed: dict[str, ModelInfo]) -> None:
         h = state.health

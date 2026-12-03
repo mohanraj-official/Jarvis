@@ -83,6 +83,9 @@ async def mm(paths: AppPaths, db: Database, bus: EventBus, monkeypatch):
 
 
 async def test_capability_reflects_real_state(mm: ModelManager) -> None:
+    mm.store.update(
+        {"models": {"profiles_initialised": True}}
+    )  # profiles stay as the user left them
     caps = mm.capabilities
     mm.stub.state = "not_installed"
     await mm.refresh()
@@ -100,6 +103,32 @@ async def test_capability_reflects_real_state(mm: ModelManager) -> None:
     view = next(m for m in state.models if m.tag == "qwen3:4b")
     assert view.installed and view.in_catalog and view.fit == "good"
     assert any(m.tag == "qwen3:8b" and not m.installed for m in state.models)
+
+
+async def test_first_run_assigns_installed_models_to_empty_profiles(mm: ModelManager) -> None:
+    """Fresh install, models already in Ollama: chat works without picking each profile."""
+    mm.store.update({"models": {"profiles": {"fast": "qwen3:4b"}}})  # the user's own choice
+    await mm.refresh()
+    profiles = mm.store.current.models.profiles
+    assert profiles.balanced == "qwen3:4b" and profiles.vision == "gemma3:4b"
+    assert profiles.fast == "qwen3:4b"  # kept, not replaced
+    assert profiles.quality == "" and mm.store.current.models.profiles_initialised
+    assert mm.capabilities.get("llm").status is CapabilityStatus.AVAILABLE
+
+
+async def test_profile_set_to_none_later_stays_none(mm: ModelManager) -> None:
+    await mm.refresh()
+    assert mm.store.current.models.profiles.vision == "gemma3:4b"
+    mm.store.update({"models": {"profiles": {"vision": ""}}})
+    await mm.refresh()
+    assert mm.store.current.models.profiles.vision == ""
+
+
+async def test_no_assignment_while_the_engine_is_down(mm: ModelManager) -> None:
+    mm.stub.state = "stopped"
+    await mm.refresh()
+    assert not mm.store.current.models.profiles_initialised
+    assert mm.store.current.models.profiles.balanced == ""
 
 
 async def test_profile_validation(mm: ModelManager) -> None:

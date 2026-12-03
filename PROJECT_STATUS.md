@@ -70,10 +70,10 @@ See `KNOWN_ISSUES.md` (KI-001…KI-059). KI-001 (estimates) and KI-003 (iGPU unk
 - Optional quick checks in `tests/manual/phase05.md` (M5-02…07).
 - Choose authorised folders: the first-run dialog appears at the next start (KI-021).
 - Decide on M6-03 (real UAC install of 7-Zip) before or after Phase 7.
-- Install the real thing: `build\release\JARVIS-1.0.0-setup.exe` (check its SHA-256 first, `RELEASE_NOTES.md`), then M18-06…11.
+- Install the real thing: `build\release\JARVIS-1.0.1-setup.exe` (check its SHA-256 first, `RELEASE_NOTES.md`), then M18-06…11.
 - Decide on start-up (3.5 s vs the 3 s target, M18-12): accept, or evaluate Nuitka.
 - The 8 h soak is done (2026-11-26/27, `soak_runs/full3`): no leaks, clean exit; it found KI-061 (fixed, not yet re-measured).
-- Optional: publish `JARVIS-1.0.0-setup.exe` and `SHA256SUMS.txt` as a GitHub release (asked separately; not done).
+- Optional: publish `JARVIS-1.0.1-setup.exe` and `SHA256SUMS.txt` as a GitHub release (asked separately; not done).
 - Git: Phases 0–18 are on GitHub (`mohanraj-official/Jarvis`).
 
 ## Module status overview

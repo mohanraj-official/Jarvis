@@ -115,6 +115,9 @@ class ModelSettings(_Section):
     num_ctx: int = Field(default=4096, ge=1024, le=131_072)
     igpu: bool = False  # experimental: OLLAMA_IGPU_ENABLE for a JARVIS-managed server
     profiles: ProfileSettings = Field(default_factory=ProfileSettings)
+    # Set once JARVIS has filled empty profiles from models already in Ollama (first run).
+    # After that, a profile left at "none" stays that way.
+    profiles_initialised: bool = False
 
 
 class ChatSettings(_Section):

@@ -4,11 +4,13 @@ All notable changes are recorded here. Format: date · phase · summary.
 
 ## [Unreleased]
 
-### 2026-11-27: Maintenance: 8 h soak result and a fix it found
+### 2026-11-27: Maintenance release (v1.0.1): soak result, memory-check and web search fixes
 - **Soak test done** (8.01 h, 10 589 operations): no memory, handle or thread growth; clean exit (KI-055).
 - **Fixed:** switching between the Fast and Balanced models no longer refuses an answer for "not enough free memory" right after unloading the other model. JARVIS now waits up to 5 s for Ollama to release the memory, and logs the figures (KI-061).
 - **Docs:** Smart App Control blocks unsigned programs such as JARVIS (KI-060, docs/16 §7, LIM-64).
 - **Web search fallback:** when the chosen engine (Bing by default) returns only unrelated pages or a bot check, JARVIS tries the other engine (DuckDuckGo) once before giving up; the result says which engine answered. Search may now take up to 90 s (was 60 s) (KI-027).
+- **Fixed (first real install):** a fresh install now uses the models already in Ollama. Each empty profile is filled once from the catalog (Balanced, Fast, Vision), so chat works without visiting Models; a profile you set yourself is never changed (`models.profiles_initialised`, KI-062).
+- **Fixed:** the self-test (`--headless --selftest`) no longer hands off to an open JARVIS window and reports success without testing; it now runs on its own data folder, and fails if it cannot run (KI-063).
 - **Found:** the unrelated Bing results came from headless Chrome, which only the tests used. The live web-research test (SC-06) now uses a visible window like the app, and passes.
 
 ### 2026-11-20: Phase 18: Packaging and release (v1.0.0)
